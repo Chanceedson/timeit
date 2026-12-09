@@ -1,0 +1,2 @@
+﻿course_code,course_name,type,hours,room_type,lecturer,assistants,cohorts,elective_group,shared_practical,required_hours,required_practical_hours,retaker_cohorts,colour,session_id
+#EXAMPLE,Electric Circuit Theory,theory,2,lecture_room,SH,,EEE-Y1; ECE-Y1,,,5,3,,,

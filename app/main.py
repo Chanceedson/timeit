@@ -1,0 +1,283 @@
+"""
+SET Timetable -- one app, one deployment, one domain.
+
+  /api/...   FastAPI endpoints (rules, dataset, generate, export)
+  /...       the built React frontend, served by app.frontend()
+
+Run (dev):   uv run fastapi dev
+Run (prod):  uv run fastapi run
+"""
+from pathlib import Path
+from threading import Lock
+
+from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import Response
+
+from . import dataio
+from .dataset import ROOM_TYPE_LABELS, Dataset, health, room_utilization
+from .excel import build_workbook_bytes
+from .rules import WEIGHTS, Rules
+from .solver import (
+    DAYS, build_and_solve, sessions_as_dicts,
+    retaker_clashes, verify_no_conflicts, verify_rules, verify_split_pairs,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+RULES_PATH = ROOT / "data" / "rules.json"
+DATASET_PATH = ROOT / "data" / "dataset.json"
+FRONTEND_DIST = ROOT / "frontend" / "dist"
+
+app = FastAPI(title="Academic Timetable Workbench")
+api = APIRouter(prefix="/api", tags=["timetable"])
+
+# Single-user prototype: keep the latest schedule in memory for export.
+_last: dict = {}
+_lock = Lock()
+
+
+def load_rules() -> Rules:
+    if RULES_PATH.exists():
+        return Rules.model_validate_json(RULES_PATH.read_text())
+    return Rules.default()
+
+
+def load_dataset() -> Dataset:
+    if DATASET_PATH.exists():
+        return Dataset.model_validate_json(DATASET_PATH.read_text())
+    return Dataset.default()
+
+
+def _write(path: Path, model) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(model.model_dump_json(indent=2))
+
+
+@api.get("/meta")
+def meta():
+    """Lists the UI needs to build its dropdowns."""
+    ds = load_dataset()
+    return {
+        "rooms": [r.model_dump() for r in ds.rooms],
+        "lecturers": [l.model_dump() for l in ds.lecturers],
+        "cohorts": ds.cohorts,
+        "room_types": ROOM_TYPE_LABELS,
+        "days": DAYS,
+        "weights": list(WEIGHTS),
+        "session_count": len(ds.sessions),
+    }
+
+
+# ----- rules -----------------------------------------------------------
+@api.get("/rules", response_model=Rules)
+def get_rules():
+    return load_rules()
+
+
+@api.put("/rules", response_model=Rules)
+def put_rules(rules: Rules):
+    known = {r.name for r in load_dataset().rooms}
+    for u in rules.unavailability:
+        if u.room not in known:
+            raise HTTPException(422, f"Unknown room '{u.room}'")
+    _write(RULES_PATH, rules)
+    return rules
+
+
+@api.post("/rules/reset", response_model=Rules)
+def reset_rules():
+    rules = Rules.default()
+    _write(RULES_PATH, rules)
+    return rules
+
+
+# ----- dataset ---------------------------------------------------------
+@api.get("/dataset", response_model=Dataset)
+def get_dataset():
+    return load_dataset()
+
+
+@api.put("/dataset", response_model=Dataset)
+def put_dataset(ds: Dataset):
+    """Validation (unknown lecturers, bad groups, ...) happens in the model
+    and comes back as a readable 422."""
+    _write(DATASET_PATH, ds)
+    return ds
+
+
+@api.post("/dataset/reset", response_model=Dataset)
+def reset_dataset():
+    ds = Dataset.default()
+    _write(DATASET_PATH, ds)
+    return ds
+
+
+@api.post("/dataset/health")
+def dataset_health(ds: Dataset):
+    """Capacity check for a draft dataset (not saved), using the saved rules.
+    Lets the screen show 'computer lab 104% full' while the chief types."""
+    return health(load_rules(), ds)
+
+
+# ----- import / export of the data as Excel or CSV --------------------------
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+MAX_UPLOAD = 5 * 1024 * 1024
+
+
+def _download(data: bytes, media: str, filename: str) -> Response:
+    return Response(data, media_type=media, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@api.get("/import-format")
+def import_format():
+    return dataio.format_guide()
+
+
+@api.get("/template.xlsx")
+def template_xlsx():
+    return _download(dataio.template_xlsx(), XLSX, "SET_data_template.xlsx")
+
+
+@api.get("/dataset/export.xlsx")
+def dataset_export_xlsx():
+    return _download(dataio.export_xlsx(load_dataset()), XLSX, "SET_data.xlsx")
+
+
+@api.get("/dataset/export-csv.zip")
+def dataset_export_csv():
+    return _download(dataio.export_csv_zip(load_dataset()), "application/zip", "SET_data_csv.zip")
+
+
+SAMPLE_DIR = ROOT / "sample"
+SAMPLES = {
+    "set": {
+        "label": "SET case study: full data",
+        "description": "Case study dataset (School of Engineering and Technology): 6 cohorts, 53 weekly sessions, 6 rooms. Also restores the case-study room blocks (Computer Lab used by another school).",
+        "file": "example/SET_data_example.xlsx", "rules": "default",
+    },
+    "small": {
+        "label": "Demo Polytechnic: small institution",
+        "description": "A different, small institution: 2 cohorts, 20 sessions, 5 rooms. Clears the room blocks, which belong to SET's rooms.",
+        "file": "example_small/Demo_Polytechnic_DIT_example.xlsx", "rules": "no_room_blocks",
+    },
+}
+
+
+@api.get("/samples")
+def list_samples():
+    return [{"id": k, "label": v["label"], "description": v["description"],
+             "available": (SAMPLE_DIR / v["file"]).exists()} for k, v in SAMPLES.items()]
+
+
+@api.get("/samples/{sample_id}/download")
+def download_sample(sample_id: str):
+    spec = SAMPLES.get(sample_id)
+    path = SAMPLE_DIR / spec["file"] if spec else None
+    if not path or not path.exists():
+        raise HTTPException(404, "No such sample")
+    return _download(path.read_bytes(), XLSX, path.name)
+
+
+@api.post("/samples/{sample_id}/load")
+def load_sample(sample_id: str):
+    """Replace the data (and, for this sample, the room blocks) so a timetable
+    can be generated straight away."""
+    spec = SAMPLES.get(sample_id)
+    path = SAMPLE_DIR / spec["file"] if spec else None
+    if not path or not path.exists():
+        raise HTTPException(404, "No such sample")
+    rules = load_rules()
+    report, new_ds = dataio.import_files([(path.name, path.read_bytes())], load_dataset(), rules)
+    if new_ds is None:
+        raise HTTPException(422, "The sample file could not be loaded: " + "; ".join(e["message"] for e in report["errors"][:3]))
+    _write(DATASET_PATH, new_ds)
+    new_rules = Rules.default() if spec["rules"] == "default" else rules.model_copy(update={"unavailability": []})
+    _write(RULES_PATH, new_rules)
+    report["applied"] = True
+    return report
+
+
+@api.post("/upload")
+async def upload(files: list[UploadFile] = File(...), apply: bool = False):
+    """Check an .xlsx workbook or a set of .csv files. With apply=true and no
+    errors the data is saved; otherwise nothing changes."""
+    blobs = []
+    for f in files:
+        data = await f.read()
+        if len(data) > MAX_UPLOAD:
+            raise HTTPException(413, f"{f.filename} is larger than 5 MB")
+        blobs.append((f.filename or "upload", data))
+    report, new_ds = dataio.import_files(blobs, load_dataset(), load_rules())
+    if apply and new_ds is not None:
+        _write(DATASET_PATH, new_ds)
+        report["applied"] = True
+    return report
+
+
+# ----- generate / export ----------------------------------------------
+@api.post("/generate")
+def generate(time_limit: float = 20):
+    """Solve with the saved rules and data. Plain `def`, so FastAPI runs it in
+    a worker thread and the event loop stays free during the solve."""
+    rules, ds = load_rules(), load_dataset()
+    h = health(rules, ds)
+
+    def infeasible(reasons):
+        return {"status": "INFEASIBLE", "sessions": [], "report": {}, "checks": {},
+                "cohorts": [], "reasons": reasons, "health": h}
+
+    if h["problems"]:                      # impossible before we even try
+        return infeasible(h["problems"])
+
+    results, report = build_and_solve(rules, ds, time_limit=min(max(time_limit, 2), 60))
+    if results is None:
+        reasons = ["The always-enforced rules can't all be met together with this data."]
+        reasons += h["warnings"] or ["Try freeing up a tight room, or loosen a blocked period."]
+        return infeasible(reasons)
+
+    with _lock:
+        _last["results"], _last["rules"], _last["dataset"] = results, rules, ds
+
+    return {
+        "status": report["status"],
+        "report": report,
+        "checks": {
+            "conflicts": verify_no_conflicts(results),
+            "split_practicals": verify_split_pairs(results, rules),
+            "rules": verify_rules(results, rules),
+        },
+        "cohorts": sorted(ds.cohorts),
+        "sessions": sessions_as_dicts(results),
+        "hours": [rules.operating_hours.start, rules.operating_hours.end],
+        "lunch": rules.lunch.model_dump(),
+        "reasons": [],
+        "health": h,
+        "utilization": room_utilization(results, rules, ds),
+        "retaker_clashes": retaker_clashes(results),
+    }
+
+
+@api.get("/export.xlsx")
+def export_xlsx():
+    with _lock:
+        results, rules, ds = _last.get("results"), _last.get("rules"), _last.get("dataset")
+    if results is None:
+        raise HTTPException(409, "Generate a timetable first")
+    return Response(
+        build_workbook_bytes(results, rules, ds),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="SET_Timetable.xlsx"'},
+    )
+
+
+@api.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+def api_not_found(path: str):
+    """Registered last on the router, so real routes match first. Without it a
+    mistyped /api URL typed into a browser would fall through to the frontend."""
+    raise HTTPException(404, f"No such API route: /api/{path}")
+
+
+app.include_router(api)
+
+# The whole frontend, one line. Normal routes above are matched first;
+# anything else falls through to the built React app (SPA fallback included).
+app.frontend("/", directory=FRONTEND_DIST, check_dir="auto")

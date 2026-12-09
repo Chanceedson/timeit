@@ -1,0 +1,182 @@
+import { useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { api, type Counts, type Dataset, type ImportIssue, type ImportReport } from "./api";
+
+const TABLE_LABEL: Record<keyof Counts, string> = { sessions: "Sessions", courses: "Courses", lecturers: "Lecturers", rooms: "Rooms", cohorts: "Cohorts" };
+
+function Issues({ title, items, kind }: { title: string; items: ImportIssue[]; kind: "bad" | "warn" }) {
+  if (items.length === 0) return null;
+  const byWhere = new Map<string, ImportIssue[]>();
+  for (const i of items) byWhere.set(i.table, [...(byWhere.get(i.table) ?? []), i]);
+  return (
+    <div className={`issues ${kind}`}>
+      <b>{title} ({items.length})</b>
+      {[...byWhere.entries()].map(([where, list]) => (
+        <div key={where} className="igroup">
+          <span className="iwhere">{where}</span>
+          <ul>
+            {list.map((i, n) => (
+              <li key={n}>
+                {i.row != null && <span className="irow">row {i.row}{i.column ? ` · ${i.column}` : ""}</span>} {i.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Report({ r, applied }: { r: ImportReport; applied: boolean }) {
+  return (
+    <div className="report" aria-live="polite">
+      <div className={`banner ${r.ok ? "good" : "bad"}`}>
+        {applied
+          ? "Imported. The data is saved and ready to generate."
+          : r.ok
+            ? "This file is clean and ready to import. Nothing has been saved yet."
+            : "This file has problems, so nothing was saved. Fix them in the file and choose it again."}
+      </div>
+      {r.ok && r.after && (
+        <table className="counts">
+          <thead><tr><th /><th>Now</th><th>After import</th></tr></thead>
+          <tbody>
+            {(Object.keys(TABLE_LABEL) as (keyof Counts)[]).map((k) => (
+              <tr key={k} className={r.before[k] !== r.after![k] ? "chg" : ""}>
+                <td>{TABLE_LABEL[k]}</td><td>{r.before[k]}</td><td>{r.after![k]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {r.ok && <p className="muted small">Tables in this upload (each replaces the existing one): {Object.entries(r.tables_found).map(([t, n]) => `${t} (${n} rows)`).join(", ")}. Anything not listed is kept.</p>}
+      <Issues title="Errors" items={r.errors} kind="bad" />
+      {r.more_errors > 0 && <p className="muted small">…and {r.more_errors} more errors. Fix these first.</p>}
+      {r.data_problems.length > 0 && (
+        <div className="issues bad">
+          <b>These will block generating a timetable ({r.data_problems.length})</b>
+          <ul>{r.data_problems.map((p) => <li key={p}>{p}</li>)}</ul>
+          <p className="small">The data can still be imported; fix these on the Data screens afterwards.</p>
+        </div>
+      )}
+      <Issues title="Warnings" items={r.warnings} kind="warn" />
+      {r.data_notes.length > 0 && <ul className="notes small muted">{r.data_notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+    </div>
+  );
+}
+
+export function ImportTab({ dirty, onChanged }: { dirty: boolean; onChanged: (d: Dataset) => void }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const input = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const samplesQ = useQuery({ queryKey: ["samples"], queryFn: api.samples });
+  const guideQ = useQuery({ queryKey: ["guide"], queryFn: api.formatGuide });
+
+  const refresh = async () => {
+    qc.setQueryData(["schedule"], null); // the old timetable no longer matches
+    await Promise.all(["dataset", "rules", "meta"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    const fresh = qc.getQueryData<Dataset>(["dataset"]);
+    if (fresh) onChanged(fresh); // swap the new data in without unmounting this tab
+  };
+  const check = useMutation({ mutationFn: (f: File[]) => api.upload(f, false) });
+  const apply = useMutation({ mutationFn: (f: File[]) => api.upload(f, true), onSuccess: (r) => { if (r.applied) void refresh(); } });
+  const sample = useMutation({
+    mutationFn: api.loadSample,
+    onSuccess: async () => {
+      await refresh();
+      qc.setQueryData(["autorun"], true); // generate on arrival
+      navigate({ to: "/timetable" });
+    },
+  });
+
+  const okToReplace = () => !dirty || window.confirm("You have unsaved edits on the other tabs. Importing will discard them. Continue?");
+  const report = apply.data ?? check.data;
+  const err = check.error ?? apply.error ?? sample.error;
+
+  return (
+    <>
+      <section className="card">
+        <header><h3>Quick start: sample data</h3><span className="muted small">Loads the data, then builds the timetable</span></header>
+        <p className="hint">Load a ready-made data set and go straight to a generated timetable.</p>
+        <div className="samples">
+          {(samplesQ.data ?? []).map((s) => (
+            <div className="sample" key={s.id}>
+              <b>{s.label}</b>
+              <p className="small muted">{s.description}</p>
+              <div className="row">
+                <button type="button" className="primary" disabled={!s.available || sample.isPending}
+                        onClick={() => okToReplace() && window.confirm(`Replace the current data with “${s.label}”?`) && sample.mutate(s.id)}>
+                  {sample.isPending && sample.variables === s.id ? "Loading…" : "Load & generate"}
+                </button>
+                <a className="btn" href={`/api/samples/${s.id}/download`}>Download file</a>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="card">
+        <header><h3>Upload your own data</h3><span className="muted small">Excel (.xlsx) or CSV</span></header>
+        <p className="hint">
+          Use one Excel workbook with the sheets <b>Sessions, Lecturers, Rooms, Cohorts</b>, or one CSV per table. Every table you upload
+          replaces the matching table; tables you leave out are kept. The file is checked first and nothing is saved until it is clean.
+        </p>
+        <div className="row">
+          <input ref={input} type="file" accept=".xlsx,.csv,.txt" multiple aria-label="Choose files to upload"
+                 onChange={(e) => { const f = Array.from(e.target.files ?? []); setFiles(f); apply.reset(); if (f.length) check.mutate(f); else check.reset(); }} />
+          {files.length > 0 && (
+            <button type="button" className="ghost" onClick={() => { setFiles([]); check.reset(); apply.reset(); if (input.current) input.current.value = ""; }}>Clear</button>
+          )}
+        </div>
+        {check.isPending && <p className="muted">Checking…</p>}
+        {err && <p className="error">{err.message}</p>}
+        {report && <Report r={report} applied={report.applied} />}
+        {check.data?.ok && !apply.data?.applied && (
+          <div className="row">
+            <button type="button" className="primary" disabled={apply.isPending}
+                    onClick={() => okToReplace() && apply.mutate(files)}>
+              {apply.isPending ? "Importing…" : "Import this data"}
+            </button>
+          </div>
+        )}
+        {apply.data?.applied && (
+          <div className="row">
+            <button type="button" className="primary" onClick={() => { qc.setQueryData(["autorun"], true); navigate({ to: "/timetable" }); }}>Generate timetable</button>
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <header><h3>Templates and downloads</h3></header>
+        <div className="row">
+          <a className="btn" href="/api/template.xlsx">Blank Excel template</a>
+          <a className="btn" href="/api/dataset/export.xlsx">Current data (Excel)</a>
+          <a className="btn" href="/api/dataset/export-csv.zip">Current data (CSV files)</a>
+        </div>
+        <p className="hint">The Excel template has an Instructions sheet and dropdowns. Example and template files also live in the project's <code>sample/</code> folder.</p>
+        <details className="guide">
+          <summary>Column guide</summary>
+          {guideQ.data && (
+            <>
+              <ul className="small">{guideQ.data.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+              {Object.entries(guideQ.data.tables).map(([t, cols]) => (
+                <div key={t}>
+                  <h4>{t}</h4>
+                  <table className="counts">
+                    <tbody>
+                      {cols.map((c) => (
+                        <tr key={c.column}><td><code>{c.column}</code></td><td>{c.required ? "required" : "optional"}</td><td>{c.help}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+            </>
+          )}
+        </details>
+      </section>
+    </>
+  );
+}

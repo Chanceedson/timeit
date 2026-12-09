@@ -1,0 +1,15 @@
+﻿# SET Year 1 - first draft, exported from the old spreadsheet
+Code;Course Title;Kind;Hrs;Room;Lecturer Initials;Assistant;Classes;Shared;Required;Required Practical;Colour;Notes
+EEE1104;Electric Circuit Theory;Lecture;1 hr;Lecture room;sh;;EEE-Y1, ECE-Y1;;5;3;A8D08D;check with HoD
+EEE1104;;Lecture;1 hr;Lecture room;SH;;eee-y1, ece-y1;;;;;
+EEE1104;;Lab;3 hrs;Technical Lab;SH;PO, OEM;EEE-Y1;CT practical;;;;EEE practical
+EEE1104;;Lab;3 hrs;Technical Lab;sh;"PO; OLM";ECE-Y1;CT practical;;;;ECE practical
+
+EMT1101;Calculus;Lecture;3;Lecture room;YN;;"EEE-Y1; ECE-Y1";;5;0;C5D9F1;
+EMT1101;;Lecture;2.0;Lecture room;YN;;"EEE-Y1; ECE-Y1";;;;;
+# programming block
+CPE1105;Structured Programming with C;Practical;3;Computer Lab;AMO;"GH; OGA";EEE-Y1, ECE-Y1;;4;3;FFFF00;
+CPE1105;;Lecture;1;Lecture Room;AMO;;EEE-Y1, ECE-Y1;;;;;
+CPE1102;ICT & Information Literacy;Practical;3 hours;Computer Lab;ES;GH;EEE-Y1, ECE-Y1;;5;3;FDE9D9;
+CPE1102;;Lecture;2;Lecture Room;ES;;EEE-Y1, ECE-Y1;;;;;
+CSE1103;Communication Skills;Theory;3;Lecture room;OJ;;EEE-Y1, ECE-Y1;;3;0;B1A0C7;

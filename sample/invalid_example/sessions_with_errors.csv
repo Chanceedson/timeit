@@ -1,0 +1,14 @@
+course_code,course_name,type,hours,room_type,lecturer,cohorts,session_id
+EEE1104,Electric Circuit Theory,theory,2,lecture_room,SH,EEE-Y1; ECE-Y1,
+EEE1104,Electric Circuit Theory,practical,abc,technical_lab,SH,EEE-Y1,
+EMT1101,Calculus,seminar,3,lecture_room,YN,EEE-Y1,
+CPE1105,Structured Programming with C,practical,3,computer_lab,ZZZ,EEE-Y1,
+CPE1102,ICT & Information Literacy,theory,2,lecture_room,ES,ECE-Y9,
+CSE1103,,theory,3,lecture_room,OJ,EEE-Y1,
+EEE 3102,Microprocessors,theory,3,lecture_room,LSG,ECE-Y3,
+EMT2101,Differential Equations,theory,12,lecture_room,OJU,EEE-Y2,
+EMT2104,Complex Variables,theory,2,auditorium,RN,EEE-Y2,
+CPE2102,Database Systems,practical,3,computer_lab,LTG,ECE-Y2,DUP1
+CPE2103,Operating Systems Technologies,practical,3,computer_lab,LTG,ECE-Y2,DUP1
+EEE4102,Digital Signal Processing,theory,2,technical_lab,EF,ECE-Y4,
+EEE4102,DSP,theory,2,technical_lab,EF,ECE-Y4,

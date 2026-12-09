@@ -1,0 +1,1157 @@
+{
+ "lecturers": [
+  {
+   "id": "AAA",
+   "name": "Dr. Adam Aluma Alli"
+  },
+  {
+   "id": "AMO",
+   "name": "Dr. Ann Move Oguti"
+  },
+  {
+   "id": "AO",
+   "name": "Mr. Amos Omara"
+  },
+  {
+   "id": "AS",
+   "name": "Dr. Abubakhari Sserwadda"
+  },
+  {
+   "id": "BRM",
+   "name": "Mr. Balinda Roland Mujungu"
+  },
+  {
+   "id": "EDS",
+   "name": "Mr. Edenyu Samuel"
+  },
+  {
+   "id": "EF",
+   "name": "Dr. Excellence Favor"
+  },
+  {
+   "id": "EP",
+   "name": "Mr. Erau Paul"
+  },
+  {
+   "id": "ES",
+   "name": "Mr. Econyu Stephen"
+  },
+  {
+   "id": "FT",
+   "name": "Prof. Florence Tushabe"
+  },
+  {
+   "id": "FXK",
+   "name": "Mr. Francis Xavier Komakech"
+  },
+  {
+   "id": "GH",
+   "name": "Mr. Gwadya Hussein"
+  },
+  {
+   "id": "GK",
+   "name": "Mr. Gerald Kisangala"
+  },
+  {
+   "id": "HA",
+   "name": "Dr. Hellen Aluku"
+  },
+  {
+   "id": "ITO",
+   "name": "Mr. Ivan Tim Oloya"
+  },
+  {
+   "id": "JBN",
+   "name": "Dr. John Bosco Niyomukiza"
+  },
+  {
+   "id": "KS",
+   "name": "Mr. Kyaligonza Sylvester"
+  },
+  {
+   "id": "LSG",
+   "name": "Mr. Luutu Stephen Gonzaga"
+  },
+  {
+   "id": "LTG",
+   "name": "Ms. Lynn Tar Gutu Janet"
+  },
+  {
+   "id": "MC",
+   "name": "Dr. Musa Chemisto"
+  },
+  {
+   "id": "MJ",
+   "name": "Mr. Matsiko Joshua"
+  },
+  {
+   "id": "NO",
+   "name": "Mr. Nimrod Osanga"
+  },
+  {
+   "id": "OEM",
+   "name": "Mr. Odongo Emmanuel"
+  },
+  {
+   "id": "OGA",
+   "name": "Mr. Ogongolo Aggrey"
+  },
+  {
+   "id": "OJ",
+   "name": "Dr. Johnson Ocan"
+  },
+  {
+   "id": "OJU",
+   "name": "Mr. Onyango Julius"
+  },
+  {
+   "id": "OLM",
+   "name": "Mr. Oligo Emmanuel"
+  },
+  {
+   "id": "OMA",
+   "name": "Dr. Muhammed Osman Ali Hamid"
+  },
+  {
+   "id": "PO",
+   "name": "Mr. Patrick Onen"
+  },
+  {
+   "id": "PS",
+   "name": "Dr. Palanikumar Subramanian"
+  },
+  {
+   "id": "RN",
+   "name": "Dr. Raphael Naryongo"
+  },
+  {
+   "id": "SC",
+   "name": "Dr. Senfuka Christopher"
+  },
+  {
+   "id": "SH",
+   "name": "Dr. Ssali Hussein"
+  },
+  {
+   "id": "SM",
+   "name": "Dr. Stanley Mugisha"
+  },
+  {
+   "id": "SUPERVISORS",
+   "name": "All Project Supervisors"
+  },
+  {
+   "id": "TMA",
+   "name": "Mr. Tobby Michael Agwe"
+  },
+  {
+   "id": "YN",
+   "name": "Dr. Yusuf Nyonyi"
+  }
+ ],
+ "rooms": [
+  {
+   "name": "Room910",
+   "type": "lecture_room"
+  },
+  {
+   "name": "LR01",
+   "type": "lecture_room"
+  },
+  {
+   "name": "ElectronicsLab",
+   "type": "technical_lab"
+  },
+  {
+   "name": "ElectricalMachinesLab",
+   "type": "technical_lab"
+  },
+  {
+   "name": "ElectronicsWorkshop",
+   "type": "technical_lab"
+  },
+  {
+   "name": "ComputerLab",
+   "type": "computer_lab"
+  }
+ ],
+ "cohorts": [
+  "ECE-Y1",
+  "ECE-Y2",
+  "ECE-Y3",
+  "ECE-Y4",
+  "EEE-Y1",
+  "EEE-Y2"
+ ],
+ "sessions": [
+  {
+   "id": "CT_L1",
+   "code": "EEE1104",
+   "name": "Electric Circuit Theory",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "lecture_room",
+   "lecturer": "SH",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y1",
+    "ECE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#a8d08d",
+   "required_hours": 5,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "CT_L2",
+   "code": "EEE1104",
+   "name": "Electric Circuit Theory",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "lecture_room",
+   "lecturer": "SH",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y1",
+    "ECE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#a8d08d",
+   "required_hours": 5,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "CT_P_EEE",
+   "code": "EEE1104",
+   "name": "Electric Circuit Theory",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "technical_lab",
+   "lecturer": "SH",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": "Shared practical 1 (EEE1104)",
+   "color": "#a8d08d",
+   "required_hours": 5,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "CT_P_ECE",
+   "code": "EEE1104",
+   "name": "Electric Circuit Theory",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "technical_lab",
+   "lecturer": "SH",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": "Shared practical 1 (EEE1104)",
+   "color": "#a8d08d",
+   "required_hours": 5,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "CALC_S1",
+   "code": "EMT1101",
+   "name": "Calculus",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "lecture_room",
+   "lecturer": "YN",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y1",
+    "ECE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#c5d9f1",
+   "required_hours": 5,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "CALC_S2",
+   "code": "EMT1101",
+   "name": "Calculus",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "lecture_room",
+   "lecturer": "YN",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y1",
+    "ECE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#c5d9f1",
+   "required_hours": 5,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "CPROG_P",
+   "code": "CPE1105",
+   "name": "Structured Programming with C",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "computer_lab",
+   "lecturer": "AMO",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y1",
+    "ECE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#ffff00",
+   "required_hours": 4,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "CPROG_L",
+   "code": "CPE1105",
+   "name": "Structured Programming with C",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "lecture_room",
+   "lecturer": "AMO",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y1",
+    "ECE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#ffff00",
+   "required_hours": 4,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "ICT_P",
+   "code": "CPE1102",
+   "name": "ICT & Information Literacy",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "computer_lab",
+   "lecturer": "ES",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y1",
+    "ECE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#fde9d9",
+   "required_hours": 5,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "ICT_L",
+   "code": "CPE1102",
+   "name": "ICT & Information Literacy",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "lecture_room",
+   "lecturer": "ES",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y1",
+    "ECE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#fde9d9",
+   "required_hours": 5,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "COMM",
+   "code": "CSE1103",
+   "name": "Communication Skills",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "lecture_room",
+   "lecturer": "OJ",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y1",
+    "ECE-Y1"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#b1a0c7",
+   "required_hours": 3,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "DEQ_S1",
+   "code": "EMT2101",
+   "name": "Differential Equations & Analytical Techniques",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "lecture_room",
+   "lecturer": "OJU",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2",
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#c5d9f1",
+   "required_hours": 4,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "DEQ_S2",
+   "code": "EMT2101",
+   "name": "Differential Equations & Analytical Techniques",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "lecture_room",
+   "lecturer": "OJU",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2",
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#c5d9f1",
+   "required_hours": 4,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "CVAR_S1",
+   "code": "EMT2104",
+   "name": "Complex Variables",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "lecture_room",
+   "lecturer": "RN",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2",
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#fde9d9",
+   "required_hours": 4,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "CVAR_S2",
+   "code": "EMT2104",
+   "name": "Complex Variables",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "lecture_room",
+   "lecturer": "RN",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2",
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#fde9d9",
+   "required_hours": 4,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "INSTR_LEC",
+   "code": "EEE2105",
+   "name": "Instrumentation & Measurement (EEE2105 / EEE2109)",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "lecture_room",
+   "lecturer": "FXK",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2",
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#ffff00",
+   "required_hours": 6,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "GEC2_RM",
+   "code": "GEC2106",
+   "name": "Research Methods",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "lecture_room",
+   "lecturer": "TMA",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2",
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#c4d79b",
+   "required_hours": 3,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "ELE_LEC",
+   "code": "ELE2107",
+   "name": "Fundamentals of Electrical Power & Machinery",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "lecture_room",
+   "lecturer": "PS",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#d9d9d9",
+   "required_hours": 4,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "ELE_PRAC",
+   "code": "ELE2107",
+   "name": "Fundamentals of Electrical Power & Machinery",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "technical_lab",
+   "lecturer": "PS",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#d9d9d9",
+   "required_hours": 4,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "EEEINSTR_P",
+   "code": "EEE2105",
+   "name": "Instrumentation & Measurement (EEE2105 / EEE2109)",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "technical_lab",
+   "lecturer": "FXK",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": "Shared practical 2 (EEE2109)",
+   "color": "#ffff00",
+   "required_hours": 6,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "THERMO_S1",
+   "code": "MEE2108",
+   "name": "Fundamentals of Engineering Thermofluids",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "technical_lab",
+   "lecturer": "OMA",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#b1a0c7",
+   "required_hours": 5,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "THERMO_S2",
+   "code": "MEE2108",
+   "name": "Fundamentals of Engineering Thermofluids",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "technical_lab",
+   "lecturer": "OMA",
+   "assistants": [],
+   "cohorts": [
+    "EEE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#b1a0c7",
+   "required_hours": 5,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "DB_LEC",
+   "code": "CPE2102",
+   "name": "Database Systems",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "lecture_room",
+   "lecturer": "LTG",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#d9d9d9",
+   "required_hours": 4,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "DB_PRAC",
+   "code": "CPE2102",
+   "name": "Database Systems",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "computer_lab",
+   "lecturer": "LTG",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#d9d9d9",
+   "required_hours": 4,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "ECEINSTR_P",
+   "code": "EEE2105",
+   "name": "Instrumentation & Measurement (EEE2105 / EEE2109)",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "technical_lab",
+   "lecturer": "FXK",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": "Shared practical 2 (EEE2109)",
+   "color": "#ffff00",
+   "required_hours": 6,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "OST_PRAC",
+   "code": "CPE2103",
+   "name": "Operating Systems Technologies",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "computer_lab",
+   "lecturer": "LTG",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#b1a0c7",
+   "required_hours": 4,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "OST_LEC",
+   "code": "CPE2103",
+   "name": "Operating Systems Technologies",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "lecture_room",
+   "lecturer": "LTG",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y2"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#b1a0c7",
+   "required_hours": 4,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "DTLS_S1",
+   "code": "EEE3104",
+   "name": "Discrete Time Linear Systems",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "lecture_room",
+   "lecturer": "ITO",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#ffff00",
+   "required_hours": 2,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "DTLS_S2",
+   "code": "EEE3104",
+   "name": "Discrete Time Linear Systems",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "lecture_room",
+   "lecturer": "ITO",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#ffff00",
+   "required_hours": 2,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "HCI_LEC",
+   "code": "CPE3101",
+   "name": "Human-Computer Interaction",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "lecture_room",
+   "lecturer": "MC",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#fde9d9",
+   "required_hours": 4,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "HCI_PRAC",
+   "code": "CPE3101",
+   "name": "Human-Computer Interaction",
+   "kind": "practical",
+   "hours": 2,
+   "room_type": "computer_lab",
+   "lecturer": "MC",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#fde9d9",
+   "required_hours": 4,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "ML_LEC",
+   "code": "CPE3103",
+   "name": "Machine Learning",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "computer_lab",
+   "lecturer": "AS",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#b1a0c7",
+   "required_hours": 5,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "ML_PRAC",
+   "code": "CPE3103",
+   "name": "Machine Learning",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "computer_lab",
+   "lecturer": "AS",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#b1a0c7",
+   "required_hours": 5,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "CGM_LEC",
+   "code": "CPE3105",
+   "name": "Computer Graphics & Multimedia Systems",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "lecture_room",
+   "lecturer": "AAA",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#f79646",
+   "required_hours": 4,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "CGM_PRAC",
+   "code": "CPE3105",
+   "name": "Computer Graphics & Multimedia Systems",
+   "kind": "practical",
+   "hours": 3,
+   "room_type": "computer_lab",
+   "lecturer": "AAA",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#f79646",
+   "required_hours": 4,
+   "required_practical_hours": 3
+  },
+  {
+   "id": "MP_S1",
+   "code": "EEE3102",
+   "name": "Microprocessors",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "lecture_room",
+   "lecturer": "LSG",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#9bbb59",
+   "required_hours": 4,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "MP_S2",
+   "code": "EEE3102",
+   "name": "Microprocessors",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "lecture_room",
+   "lecturer": "LSG",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#9bbb59",
+   "required_hours": 4,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "ELEC3_P_MOB",
+   "code": "CPE3106",
+   "name": "Mobile Application Development",
+   "kind": "practical",
+   "hours": 2,
+   "room_type": "computer_lab",
+   "lecturer": "GK",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": "Y3 elective practicals",
+   "shared_with": null,
+   "color": "#d9d9d9",
+   "required_hours": 5,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "ELEC3_L_MOB",
+   "code": "CPE3106",
+   "name": "Mobile Application Development",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "technical_lab",
+   "lecturer": "GK",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": "Y3 elective lectures",
+   "shared_with": null,
+   "color": "#d9d9d9",
+   "required_hours": 5,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "ELEC3_P_MED",
+   "code": "CPE3107",
+   "name": "Computer-Based Medical Systems",
+   "kind": "practical",
+   "hours": 2,
+   "room_type": "technical_lab",
+   "lecturer": "MC",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": "Y3 elective practicals",
+   "shared_with": null,
+   "color": "#d9d9d9",
+   "required_hours": 5,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "ELEC3_L_MED",
+   "code": "CPE3107",
+   "name": "Computer-Based Medical Systems",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "technical_lab",
+   "lecturer": "MC",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": "Y3 elective lectures",
+   "shared_with": null,
+   "color": "#d9d9d9",
+   "required_hours": 5,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "ELEC3_P_WSN",
+   "code": "CPE3108",
+   "name": "Wireless Sensor Networks",
+   "kind": "practical",
+   "hours": 2,
+   "room_type": "technical_lab",
+   "lecturer": "SM",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": "Y3 elective practicals",
+   "shared_with": null,
+   "color": "#d9d9d9",
+   "required_hours": 5,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "ELEC3_L_WSN",
+   "code": "CPE3108",
+   "name": "Wireless Sensor Networks",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "technical_lab",
+   "lecturer": "SM",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y3"
+   ],
+   "elective_group": "Y3 elective lectures",
+   "shared_with": null,
+   "color": "#d9d9d9",
+   "required_hours": 5,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "DSP_S1",
+   "code": "EEE4102",
+   "name": "Digital Signal Processing",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "technical_lab",
+   "lecturer": "EF",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y4"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#c5d9f1",
+   "required_hours": 5,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "DSP_S2",
+   "code": "EEE4102",
+   "name": "Digital Signal Processing",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "technical_lab",
+   "lecturer": "EF",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y4"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#c5d9f1",
+   "required_hours": 5,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "DSP_S3",
+   "code": "EEE4102",
+   "name": "Digital Signal Processing",
+   "kind": "theory",
+   "hours": 1,
+   "room_type": "technical_lab",
+   "lecturer": "EF",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y4"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#c5d9f1",
+   "required_hours": 5,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "MGT_PM",
+   "code": "MGT4101",
+   "name": "Engineering Project Planning & Management",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "lecture_room",
+   "lecturer": "MJ",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y4"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#d8e4bc",
+   "required_hours": 3,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "GEC4_S1",
+   "code": "GEC4101",
+   "name": "Research Project",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "lecture_room",
+   "lecturer": "SUPERVISORS",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y4"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#ffff00",
+   "required_hours": 6,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "GEC4_S2",
+   "code": "GEC4101",
+   "name": "Research Project",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "lecture_room",
+   "lecturer": "SUPERVISORS",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y4"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#ffff00",
+   "required_hours": 6,
+   "required_practical_hours": 0
+  },
+  {
+   "id": "EMB_LEC",
+   "code": "EEE4103",
+   "name": "Embedded Systems",
+   "kind": "theory",
+   "hours": 2,
+   "room_type": "lecture_room",
+   "lecturer": "BRM",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y4"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#ccc0da",
+   "required_hours": 4,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "EMB_PRAC",
+   "code": "EEE4103",
+   "name": "Embedded Systems",
+   "kind": "practical",
+   "hours": 2,
+   "room_type": "technical_lab",
+   "lecturer": "BRM",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y4"
+   ],
+   "elective_group": null,
+   "shared_with": null,
+   "color": "#ccc0da",
+   "required_hours": 4,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "ELEC4_P_WEB",
+   "code": "CPE4107",
+   "name": "Website Development",
+   "kind": "practical",
+   "hours": 2,
+   "room_type": "computer_lab",
+   "lecturer": "FT",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y4"
+   ],
+   "elective_group": "Y4 elective practicals",
+   "shared_with": null,
+   "color": "#fcd5b4",
+   "required_hours": 5,
+   "required_practical_hours": 2
+  },
+  {
+   "id": "ELEC4_L_WEB",
+   "code": "CPE4107",
+   "name": "Website Development",
+   "kind": "theory",
+   "hours": 3,
+   "room_type": "technical_lab",
+   "lecturer": "FT",
+   "assistants": [],
+   "cohorts": [
+    "ECE-Y4"
+   ],
+   "elective_group": "Y4 elective lectures",
+   "shared_with": null,
+   "color": "#fcd5b4",
+   "required_hours": 5,
+   "required_practical_hours": 2
+  }
+ ]
+}
