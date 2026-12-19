@@ -9,6 +9,7 @@ Run (prod):  uv run fastapi run
 """
 from pathlib import Path
 from threading import Lock
+from tempfile import NamedTemporaryFile
 
 from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
@@ -37,19 +38,26 @@ _lock = Lock()
 
 def load_rules() -> Rules:
     if RULES_PATH.exists():
-        return Rules.model_validate_json(RULES_PATH.read_text())
+        return Rules.model_validate_json(RULES_PATH.read_text(encoding="utf-8"))
     return Rules()
 
 
 def load_dataset() -> Dataset:
     if DATASET_PATH.exists():
-        return Dataset.model_validate_json(DATASET_PATH.read_text())
+        return Dataset.model_validate_json(DATASET_PATH.read_text(encoding="utf-8"))
     return Dataset(lecturers=[], rooms=[], cohorts=[], sessions=[])
 
 
 def _write(path: Path, model) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(model.model_dump_json(indent=2))
+    with NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as tmp:
+        tmp.write(model.model_dump_json(indent=2))
+    try:
+        Path(tmp.name).replace(path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+    with _lock:
+        _last.clear()
 
 
 @api.get("/meta")
@@ -85,7 +93,9 @@ def put_rules(rules: Rules):
 
 @api.post("/rules/reset", response_model=Rules)
 def reset_rules():
+    rooms = {r.name for r in load_dataset().rooms}
     rules = Rules.default()
+    rules.unavailability = [u for u in rules.unavailability if u.room in rooms]
     _write(RULES_PATH, rules)
     return rules
 
@@ -221,20 +231,67 @@ def generate(time_limit: float = 20):
     rules, ds = load_rules(), load_dataset()
     h = health(rules, ds)
 
-    def infeasible(reasons):
-        return {"status": "INFEASIBLE", "sessions": [], "report": {}, "checks": {},
-                "cohorts": [], "reasons": reasons, "health": h}
+    def failure(status, diagnostics):
+        return {"status": status, "sessions": [], "report": {}, "checks": {},
+                "cohorts": [], "reasons": [item["message"] for item in diagnostics],
+                "diagnostics": diagnostics, "health": h}
 
     if not ds.sessions:
-        return infeasible(["Add a course with at least one weekly session on the Data page."])
-    if h["problems"]:                      # impossible before we even try
-        return infeasible(h["problems"])
+        return failure("INFEASIBLE", [{"message": "No weekly sessions have been entered.",
+                                       "fix": "Add a course with at least one session.",
+                                       "targets": ["add-course"], "sessions": []}])
+    if h["problems"]:
+        return failure("INFEASIBLE", h["diagnostics"])
 
-    results, report = build_and_solve(rules, ds, time_limit=min(max(time_limit, 2), 60))
+    limit = min(max(time_limit, 2), 60)
+    results, report = build_and_solve(rules, ds, time_limit=limit)
     if results is None:
-        reasons = ["The always-enforced rules can't all be met together with this data."]
-        reasons += h["warnings"] or ["Try freeing up a tight room, or loosen a blocked period."]
-        return infeasible(reasons)
+        status = report["status"]
+        ids, targets = [], []
+        if status == "UNKNOWN":
+            message = f"Search stopped without a solution or proof of infeasibility (limit {limit:g}s)."
+            fix = "Retry with a longer search or review room availability."
+            targets = ["blocks"]
+        elif status == "MODEL_INVALID":
+            message = "CP-SAT rejected the scheduling model."
+            fix = "Report this model error to the application maintainer."
+        else:
+            ids, resources = build_and_solve(rules, ds, time_limit=min(limit, 8), diagnose=True)
+            subset = [s for s in ds.sessions if s.id in ids]
+            targets = ["hours", "blocks"]
+            if any(s.shared_with for s in subset) and rules.split_practicals.enabled:
+                targets.append("pairs")
+            if subset:
+                message = "These bookings cannot all fit within the available teaching periods and room restrictions."
+                if resources:
+                    message += " Conflicting constraints include " + ", ".join(resources) + "."
+                fixes = []
+                if any(r.startswith("Lecturer ") for r in resources):
+                    fixes.append("Reassign one of the listed sessions to another lecturer.")
+                if any(r.startswith(("Room ", "Blocked ")) for r in resources):
+                    fixes.append("Free a suitable room or add another of that type.")
+                    targets.append("add-room")
+                if any(r.startswith("Linked practical ") for r in resources):
+                    fixes.append("Review the same-room and consecutive-day requirement for linked practicals.")
+                fix = " ".join(fixes) or "Split long sessions or widen the teaching window."
+                for s in subset:
+                    eligible = [r.name for r in ds.rooms if r.type == s.room_type]
+                    if not any(
+                        not (rules.lunch.enabled and start < rules.lunch.end and start + s.hours > rules.lunch.start)
+                        and not any(u.enabled and u.room == room and day in u.days and
+                                    start < u.end and start + s.hours > u.start for u in rules.unavailability)
+                        for room in eligible for day in DAYS
+                        for start in range(rules.operating_hours.start, rules.operating_hours.end - s.hours + 1)
+                    ):
+                        message = f"{s.label} needs {s.hours} uninterrupted hours. No suitable room has a free block that long."
+                        fix = "Shorten the session or free a continuous period in " + ", ".join(eligible) + "."
+                        ids = [s.id]
+                        break
+            else:
+                message = "CP-SAT proved the hard rules incompatible. The diagnostic search could not isolate a smaller set."
+                fix = "Review room blocks, teaching windows and course assignments."
+                targets.append("courses")
+        return failure(status, [{"message": message, "fix": fix, "targets": targets, "sessions": ids}])
 
     with _lock:
         _last["results"], _last["rules"], _last["dataset"] = results, rules, ds

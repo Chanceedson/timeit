@@ -5,6 +5,8 @@ import { createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvide
 import { DataPage } from "./DataPage";
 import { RulesPage } from "./RulesPage";
 import { TimetablePage } from "./TimetablePage";
+import { SaveFeedback } from "./Autosave";
+import { Diagnostics } from "./Diagnostics";
 import "./styles.css";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } } });
@@ -31,9 +33,11 @@ const rootRoute = createRootRoute({
             <Link to="/timetable">
               <span className="step-num">3</span> Timetable
             </Link>
+            <Link to="/diagnostics">Diagnostics</Link>
           </nav>
         </div>
       </header>
+      <SaveFeedback />
       <main>
         <Outlet />
       </main>
@@ -44,7 +48,8 @@ const rootRoute = createRootRoute({
 const dataRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: DataPage });
 const rulesRoute = createRoute({ getParentRoute: () => rootRoute, path: "/rules", component: RulesPage });
 const timetableRoute = createRoute({ getParentRoute: () => rootRoute, path: "/timetable", component: TimetablePage });
-const router = createRouter({ routeTree: rootRoute.addChildren([dataRoute, rulesRoute, timetableRoute]) });
+const diagnosticRoute = createRoute({ getParentRoute: () => rootRoute, path: "/diagnostics", component: Diagnostics });
+const router = createRouter({ routeTree: rootRoute.addChildren([dataRoute, rulesRoute, timetableRoute, diagnosticRoute]) });
 
 declare module "@tanstack/react-router" {
   interface Register {

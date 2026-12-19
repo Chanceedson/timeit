@@ -18,8 +18,17 @@ THIN = Side(style="thin", color="999999")
 BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 
 
+def _staff_label(s):
+    parts = [s.lecturer]
+    if s.co_lecturers:
+        parts.append("Co: " + ", ".join(s.co_lecturers))
+    if s.assistants:
+        parts.append("TA: " + ", ".join(s.assistants))
+    return " · ".join(parts)
+
+
 def _single_label(s, room):
-    who = s.lecturer + (f" (+{', '.join(s.assistants)})" if s.assistants else "")
+    who = _staff_label(s)
     if not s.name:
         return f"{s.course}\n({room})\nLecturer: {who}"
     return f"{s.course.split('-')[0]} {s.name}\n{s.kind.title()} - {room}\n{who}"
@@ -101,7 +110,7 @@ def build_sheet(wb, cohort, results, color_map, rules, names):
         end_col = hours.index(end - 1) + 2
 
         for s, room in items:
-            used_lecturers.add(s.lecturer)
+            used_lecturers.update([s.lecturer, *s.co_lecturers, *s.assistants])
 
         if len(items) == 1:
             s, room = items[0]
@@ -112,10 +121,13 @@ def build_sheet(wb, cohort, results, color_map, rules, names):
             # (a student attends exactly one), like the published timetable.
             lines = ["ELECTIVE - choose one:"]
             for s, room in sorted(items, key=lambda it: it[0].course):
-                lines.append(f"- {s.course.split('-')[0]} {s.name or s.course} ({room}) {s.lecturer}")
+                lines.append(f"- {s.course.split('-')[0]} {s.name or s.course} ({room}) {_staff_label(s)}")
             label = "\n".join(lines)
             fill = (sorted(items, key=lambda it: it[0].course)[0][0].color or "#d0cece").lstrip("#").upper()
 
+        width = 15 * (end_col - start_col + 1)
+        lines_needed = sum(1 + len(line) // width for line in label.splitlines())
+        ws.row_dimensions[r].height = min(409, max(ws.row_dimensions[r].height or 78, lines_needed * 13))
         cell = ws.cell(row=r, column=start_col, value=label)
         if end_col > start_col:
             ws.merge_cells(start_row=r, start_column=start_col, end_row=r, end_column=end_col)
@@ -129,7 +141,8 @@ def build_sheet(wb, cohort, results, color_map, rules, names):
     for i in range(len(hours)):
         ws.column_dimensions[get_column_letter(i + 2)].width = 16
     for r in day_row.values():
-        ws.row_dimensions[r].height = 78
+        if not ws.row_dimensions[r].height:
+            ws.row_dimensions[r].height = 78
 
     key_start = max(day_row.values()) + 3
     hdr = ws.cell(row=key_start, column=1, value="KEY OF TEACHING STAFF (this cohort)")

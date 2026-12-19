@@ -4,7 +4,7 @@ teaching sessions -- as a validated, editable dataset.
 
 Everything the timetable chief can change lives here: a session's hours,
 whether it is theory or practical, the room type it needs, its lecturer (and
-optional assistants), which cohorts attend, and the two grouping tools:
+optional co-lecturers and assistants), which cohorts attend, and the two grouping tools:
 
   * elective_group -- sessions with the same name are ALTERNATIVES held in one
     shared timeslot (a student attends one). The cohort is booked once.
@@ -54,6 +54,7 @@ class SessionSpec(BaseModel):
     hours: int = Field(ge=1, le=8)
     room_type: RoomType
     lecturer: str
+    co_lecturers: list[str] = Field(default_factory=list)
     assistants: list[str] = []
     cohorts: list[str] = Field(min_length=1)
     elective_group: Optional[str] = None
@@ -61,7 +62,7 @@ class SessionSpec(BaseModel):
     color: Optional[str] = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     retaker_cohorts: list[str] = []   # cohorts whose students may be retaking this course
     # Course-level weekly hours EACH cohort must receive (blank = not checked)
-    required_hours: Optional[int] = Field(default=None, ge=1, le=20)
+    required_hours: Optional[int] = Field(default=None, ge=0, le=20)
     required_practical_hours: Optional[int] = Field(default=None, ge=0, le=20)
 
     @property
@@ -97,14 +98,23 @@ class Dataset(BaseModel):
         cohort_set = set(self.cohorts)
         types_present = {r.type for r in self.rooms}
 
+        for lecturer in self.lecturers:
+            if not lecturer.name.strip():
+                errs.append(f"Enter a name for lecturer {lecturer.id}")
         for s in self.sessions:
+            if not s.name.strip():
+                errs.append(f"Enter a name for course {s.code}")
+            if len(set(s.cohorts)) != len(s.cohorts):
+                errs.append(f"{s.label}: select each attending cohort only once")
             if s.lecturer not in lect_ids:
                 errs.append(f"{s.label}: lecturer '{s.lecturer}' is not in the lecturer list")
+            dupes([s.lecturer, *s.co_lecturers, *s.assistants], f"staff assignments for {s.label}")
+            for co in s.co_lecturers:
+                if co not in lect_ids:
+                    errs.append(f"{s.label}: co-lecturer '{co}' is not in the lecturer list")
             for a in s.assistants:
                 if a not in lect_ids:
                     errs.append(f"{s.label}: assistant '{a}' is not in the lecturer list")
-                if a == s.lecturer:
-                    errs.append(f"{s.label}: lecturer is also listed as an assistant")
             for c in s.cohorts:
                 if c not in cohort_set:
                     errs.append(f"{s.label}: cohort '{c}' does not exist")
@@ -216,8 +226,13 @@ def course_hours(ds: Dataset) -> list[dict]:
                 if sp.kind == "practical":
                     row["practical"] += sp.hours
         issues = []
+        allocations = defaultdict(list)
         for c, row in sorted(per.items()):
             row["theory"] = row["total"] - row["practical"]
+            allocations[row["total"], row["practical"]].append(c)
+        for cohorts in allocations.values():
+            row = per[cohorts[0]]
+            c = ", ".join(cohorts)
             if i["required"] is not None and row["total"] != i["required"]:
                 issues.append(f"{code} {i['name']} ({c}): sessions add up to {row['total']}h but {i['required']}h is required.")
             if i["required_practical"] is not None and row["practical"] != i["required_practical"]:
@@ -232,12 +247,19 @@ def health(rules: Rules, ds: Dataset) -> dict:
     week = len(DAY_NAMES) * len(_free_hours(rules))
     longest = _longest_block(rules)
     problems: list[str] = []
+    diagnostics = []
+
+    def issue(message, fix, affected, *targets):
+        problems.append(message)
+        diagnostics.append({"message": message, "fix": fix, "targets": list(targets),
+                            "sessions": [s.id for s in affected]})
 
     for s in ds.sessions:
         if s.hours > longest:
-            problems.append(
+            issue(
                 f"{s.label} needs {s.hours}h in one go, but the longest unbroken stretch "
-                f"in a day is {longest}h. Shorten it or widen the teaching hours."
+                f"in a day is {longest}h.",
+                "Split the session or extend uninterrupted teaching time.", [s], "hours", "lunch"
             )
 
     room_types = []
@@ -249,7 +271,26 @@ def health(rules: Rules, ds: Dataset) -> dict:
         room_types.append({"type": rtype, "label": label, "rooms": len(rooms),
                            "demand": demand, "capacity": cap, "pct": pct})
         if demand > cap:
-            problems.append(f"{label}: {demand}h of sessions need them each week, but only {cap}h are available.")
+            issue(f"{label}: {demand}h needed, {cap}h available.",
+                  f"Add {demand - cap}h of room availability or register another suitable room.",
+                  [s for s in ds.sessions if s.room_type == rtype], "add-room", "blocks")
+
+    electives = defaultdict(list)
+    for s in ds.sessions:
+        if s.elective_group:
+            electives[s.elective_group].append(s)
+    for group, options in electives.items():
+        for lecturer in sorted({s.lecturer for s in options}):
+            matches = [s for s in options if s.lecturer == lecturer]
+            if len(matches) > 1:
+                issue(f"{lecturer} teaches {len(matches)} simultaneous options in {group}.",
+                      "Assign different lecturers or correct the elective group.", matches)
+        for kind in sorted({s.room_type for s in options}):
+            matches = [s for s in options if s.room_type == kind]
+            count = sum(r.type == kind for r in ds.rooms)
+            if len(matches) > count:
+                issue(f"{group} needs {len(matches)} simultaneous rooms of type {ROOM_TYPE_LABELS[kind]}. Only {count} available.",
+                      "Add suitable rooms or correct the session room types.", matches, "add-room")
 
     cohort_rows = []
     for c in ds.cohorts:
@@ -265,7 +306,9 @@ def health(rules: Rules, ds: Dataset) -> dict:
         pct = _pct(demand, week)
         cohort_rows.append({"id": c, "demand": demand, "capacity": week, "pct": pct})
         if demand > week:
-            problems.append(f"{c} has {demand}h of classes but the week only has {week}h.")
+            issue(f"{c} has {demand}h of classes but the week only has {week}h.",
+                  f"Reduce the cohort workload by {demand - week}h or extend teaching hours.",
+                  [s for s in ds.sessions if c in s.cohorts], "hours")
 
     names = {l.id: l.name for l in ds.lecturers}
     load = defaultdict(int)
@@ -278,10 +321,15 @@ def health(rules: Rules, ds: Dataset) -> dict:
     )
     for r in lecturer_rows:
         if r["demand"] > week:
-            problems.append(f"{r['name']} ({r['id']}) is given {r['demand']}h but the week only has {week}h.")
+            issue(f"{r['name']} ({r['id']}) teaches {r['demand']}h in a {week}h week.",
+                  f"Reassign at least {r['demand'] - week}h to another lecturer or extend teaching hours.",
+                  [s for s in ds.sessions if s.lecturer == r["id"]], "hours")
 
     hours = course_hours(ds)
-    problems += [msg for h in hours for msg in h["issues"]]
+    for h in hours:
+        for message in h["issues"]:
+            issue(message, "Adjust the session durations or correct the weekly requirements.",
+                  [], "course:" + h["code"])
 
     warnings: list[str] = []
     room_names = {r.name for r in ds.rooms}
@@ -293,6 +341,7 @@ def health(rules: Rules, ds: Dataset) -> dict:
             warnings.append(f"{rt['label']} are {rt['pct']}% full, so there is very little room to move sessions around.")
 
     return {
+        "diagnostics": diagnostics,
         "problems": problems,
         "warnings": warnings,
         "hours": hours,

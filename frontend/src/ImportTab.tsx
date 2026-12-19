@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { flush } from "./Autosave";
 import { useNavigate } from "@tanstack/react-router";
 import { api, type Counts, type Dataset, type ImportIssue, type ImportReport } from "./api";
 
@@ -18,7 +19,7 @@ function Issues({ title, items, kind }: { title: string; items: ImportIssue[]; k
           <ul>
             {list.map((i, n) => (
               <li key={n}>
-                {i.row != null && <span className="irow">row {i.row}{i.column ? ` · ${i.column}` : ""}</span>} {i.message}
+                {i.row != null && <span className="irow">row {i.row}{i.column ? ` (column ${i.column})` : ""}</span>} {i.message}
               </li>
             ))}
           </ul>
@@ -66,7 +67,7 @@ function Report({ r, applied }: { r: ImportReport; applied: boolean }) {
   );
 }
 
-export function ImportTab({ dirty, onChanged, samplesOnly }: { samplesOnly: boolean; dirty: boolean; onChanged: (d: Dataset) => void }) {
+export function ImportTab({ onChanged, samplesOnly }: { samplesOnly: boolean; onChanged: (d: Dataset) => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
@@ -81,9 +82,15 @@ export function ImportTab({ dirty, onChanged, samplesOnly }: { samplesOnly: bool
     if (fresh) onChanged(fresh); // swap the new data in without unmounting this tab
   };
   const check = useMutation({ mutationFn: (f: File[]) => api.upload(f, false) });
-  const apply = useMutation({ mutationFn: (f: File[]) => api.upload(f, true), onSuccess: (r) => { if (r.applied) void refresh(); } });
+  const apply = useMutation({ mutationFn: async (f: File[]) => {
+    if (!await flush(qc)) throw new Error("Resolve the save error first.");
+    return api.upload(f, true);
+  }, onSuccess: async (r) => { if (r.applied) await refresh(); } });
   const sample = useMutation({
-    mutationFn: api.loadSample,
+    mutationFn: async (id: string) => {
+      if (!await flush(qc)) throw new Error("Resolve the save error first.");
+      return api.loadSample(id);
+    },
     onSuccess: async () => {
       await refresh();
       qc.setQueryData(["autorun"], true); // generate on arrival
@@ -91,7 +98,6 @@ export function ImportTab({ dirty, onChanged, samplesOnly }: { samplesOnly: bool
     },
   });
 
-  const okToReplace = () => !dirty || window.confirm("You have unsaved edits on the other tabs. Importing will discard them. Continue?");
   const report = apply.data ?? check.data;
   const err = check.error ?? apply.error ?? sample.error;
 
@@ -108,7 +114,7 @@ export function ImportTab({ dirty, onChanged, samplesOnly }: { samplesOnly: bool
               <p className="small muted">{s.description}</p>
               <div className="row">
                 <button type="button" className="primary" disabled={!s.available || sample.isPending}
-                        onClick={() => okToReplace() && window.confirm(`Replace the current data with “${s.label}”?`) && sample.mutate(s.id)}>
+                        onClick={() => window.confirm(`Replace the current data with “${s.label}”?`) && sample.mutate(s.id)}>
                   {sample.isPending && sample.variables === s.id ? "Loading…" : "Load & generate"}
                 </button>
                 <a className="btn" href={`/api/samples/${s.id}/download`}>Download file</a>
@@ -140,7 +146,7 @@ export function ImportTab({ dirty, onChanged, samplesOnly }: { samplesOnly: bool
         {check.data?.ok && !apply.data?.applied && (
           <div className="row">
             <button type="button" className="primary" disabled={apply.isPending}
-                    onClick={() => okToReplace() && apply.mutate(files)}>
+                    onClick={() => apply.mutate(files)}>
               {apply.isPending ? "Importing…" : "Import this data"}
             </button>
           </div>

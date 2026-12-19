@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { GenerateButton, queueSave, usePending, flush } from "./Autosave";
+import { DeleteButton } from "./Controls";
 import { api, DAYS, hh, type Day, type Rules, type Unavailability, type Weight } from "./api";
 
 function HourSelect({ value, onChange, min, max }: { value: number; onChange: (n: number) => void; min: number; max: number }) {
@@ -37,9 +38,9 @@ function Importance({ value, onChange }: { value: Weight; onChange: (w: Weight) 
   );
 }
 
-function Card(props: { title: string; kind: "hard" | "pref"; hint: string; children: React.ReactNode }) {
+function Card(props: { id?: string; title: string; kind: "hard" | "pref"; hint: string; children: React.ReactNode }) {
   return (
-    <section className="card">
+    <section id={props.id} className="card">
       <header>
         <h3>{props.title}</h3>
         <span className={`badge ${props.kind}`}>{props.kind === "hard" ? "Always enforced" : "Preference"}</span>
@@ -52,60 +53,56 @@ function Card(props: { title: string; kind: "hard" | "pref"; hint: string; child
 
 export function RulesPage() {
   const qc = useQueryClient();
-  const navigate = useNavigate();
+  const pending = usePending();
   const rulesQ = useQuery({ queryKey: ["rules"], queryFn: api.rules });
   const metaQ = useQuery({ queryKey: ["meta"], queryFn: api.meta });
-  const [draft, setDraft] = useState<Rules | null>(null);
-
-  useEffect(() => {
-    if (rulesQ.data && !draft) setDraft(structuredClone(rulesQ.data));
-  }, [rulesQ.data, draft]);
-
-  const afterSave = (r: Rules) => {
-    qc.setQueryData(["rules"], r);
-    qc.setQueryData(["schedule"], null); // old timetable no longer matches the rules
-    setDraft(structuredClone(r));
-  };
-  const save = useMutation({ mutationFn: api.saveRules, onSuccess: afterSave });
-  const reset = useMutation({ mutationFn: api.resetRules, onSuccess: afterSave });
-  const saveAndGo = useMutation({
-    mutationFn: api.saveRules,
-    onSuccess: (r) => {
-      afterSave(r);
-      qc.setQueryData(["autorun"], true); // tell the timetable page to generate on arrival
-      navigate({ to: "/timetable" });
+  const draft = pending.rules ?? rulesQ.data;
+  const [prefixes, setPrefixes] = useState<string | null>(null);
+  const reset = useMutation({
+    mutationFn: async () => {
+      if (!await flush(qc)) throw new Error("Resolve the save error first.");
+      return api.resetRules();
+    },
+    onSuccess: rules => {
+      qc.setQueryData(["rules"], rules);
+      qc.setQueryData(["schedule"], null);
+      setPrefixes(null);
     },
   });
+  useEffect(() => {
+    if (!draft || !metaQ.data) return;
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    target?.querySelector<HTMLElement>("input, select, button")?.focus();
+    target?.scrollIntoView({ block: "center" });
+  }, [!!draft, !!metaQ.data]);
 
-  if (!draft || !metaQ.data) return <p className="muted">Loading rules…</p>;
+  if (!draft || !metaQ.data) return <p className="muted">{rulesQ.error?.message ?? metaQ.error?.message ?? "Loading rules…"}</p>;
 
-  const rooms = metaQ.data.rooms;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(rulesQ.data);
-  const edit = (fn: (d: Rules) => void) =>
-    setDraft((d) => {
-      const c = structuredClone(d!);
-      fn(c);
-      return c;
-    });
+  const rooms = pending.dataset?.rooms ?? metaQ.data.rooms;
+  const edit = (fn: (d: Rules) => void) => {
+    const next = structuredClone(draft);
+    fn(next);
+    queueSave(qc, "rules", next);
+  };
   const editBlock = (id: string, fn: (u: Unavailability) => void) =>
     edit((d) => {
       const u = d.unavailability.find((x) => x.id === id);
       if (u) fn(u);
     });
   const oh = draft.operating_hours;
-  const err = save.error ?? reset.error ?? saveAndGo.error;
+  const err = reset.error;
 
   return (
     <div className="page">
-      <h2>Scheduling rules</h2>
+      <div className="titlebar"><h2>Scheduling rules</h2><GenerateButton /></div>
+      <fieldset className="data-editor" disabled={reset.isPending}>
       <p className="muted">
-        Change a rule, save, and generate again. <b>Always enforced</b> rules can never be broken;{" "}
-        <b>preferences</b> are bent only when the timetable can't otherwise be built.
+        Changes save automatically. Every timetable must meet the hard rules. Preferences guide the choice between valid timetables.
       </p>
 
       <h4 className="group">Always enforced</h4>
 
-      <Card title="Teaching hours" kind="hard" hint="No class may start before or end after these times.">
+      <Card id="hours" title="Teaching hours" kind="hard" hint="No class may start before or end after these times.">
         <div className="row">
           From <HourSelect value={oh.start} min={0} max={23} onChange={(n) => edit((d) => (d.operating_hours.start = n))} />
           to <HourSelect value={oh.end} min={1} max={24} onChange={(n) => edit((d) => (d.operating_hours.end = n))} />
@@ -113,7 +110,7 @@ export function RulesPage() {
         </div>
       </Card>
 
-      <Card title="Lunch break" kind="hard" hint="No class of any cohort may run during lunch.">
+      <Card id="lunch" title="Lunch break" kind="hard" hint="No class of any cohort may run during lunch.">
         <div className="row">
           <Toggle checked={draft.lunch.enabled} onChange={(b) => edit((d) => (d.lunch.enabled = b))} label="Keep lunch free" />
           {draft.lunch.enabled && (
@@ -126,24 +123,24 @@ export function RulesPage() {
       </Card>
 
       <Card
-        title="Rooms not available to us"
+        id="blocks" title="Room availability"
         kind="hard"
         hint="Times when a room is used by another school or is otherwise out of bounds."
       >
         {draft.unavailability.length === 0 && <p className="muted">No blocked periods.</p>}
         {draft.unavailability.map((u) => (
-          <div className="block" key={u.id}>
+          <div className="block" id={"block-" + u.id} key={u.id}>
             <div className="row">
               <Toggle checked={u.enabled} onChange={(b) => editBlock(u.id, (x) => (x.enabled = b))} label="" />
               <input
-                className="grow"
+                className="grow" autoComplete="off" aria-label="Reason for blocked period"
                 placeholder="Reason (e.g. used by School of Computing)"
                 value={u.label}
                 onChange={(e) => editBlock(u.id, (x) => (x.label = e.target.value))}
               />
-              <button type="button" className="ghost danger" onClick={() => edit((d) => (d.unavailability = d.unavailability.filter((x) => x.id !== u.id)))}>
-                Remove
-              </button>
+              <DeleteButton label={`Delete blocked period for ${u.room}`} onClick={() => edit(d => {
+                d.unavailability = d.unavailability.filter(x => x.id !== u.id);
+              })} />
             </div>
             <div className="row">
               <select value={u.room} onChange={(e) => editBlock(u.id, (x) => (x.room = e.target.value))}>
@@ -174,6 +171,8 @@ export function RulesPage() {
         <button
           type="button"
           className="ghost"
+          disabled={!rooms.length}
+          title={!rooms.length ? "Add a room on the Data page first" : undefined}
           onClick={() =>
             edit((d) =>
               d.unavailability.push({
@@ -193,9 +192,9 @@ export function RulesPage() {
       </Card>
 
       <Card
-        title="Shared practicals"
+        id="pairs" title="Linked separate practicals"
         kind="hard"
-        hint="When two programmes share a lab practical, they use the same lab, on the same day on either side of lunch or on consecutive days."
+        hint="Linked sessions use one lab on opposite sides of lunch or on consecutive days. Cohorts attending together use one session."
       >
         <Toggle
           checked={draft.split_practicals.enabled}
@@ -215,11 +214,13 @@ export function RulesPage() {
             <div className="row">
               Course codes starting with
               <input
-                className="short"
-                value={draft.math_window.tag_prefixes.join(", ")}
-                onChange={(e) =>
-                  edit((d) => (d.math_window.tag_prefixes = e.target.value.split(",").map((s) => s.trim()).filter(Boolean)))
-                }
+                className="short" autoComplete="off" aria-label="Course code prefixes"
+                value={prefixes ?? draft.math_window.tag_prefixes.join(", ")}
+                onBlur={() => setPrefixes(null)}
+                onChange={e => {
+                  setPrefixes(e.target.value);
+                  edit(d => d.math_window.tag_prefixes = e.target.value.split(",").map(s => s.trim()).filter(Boolean));
+                }}
               />
               between
               <HourSelect value={draft.math_window.start} min={0} max={23} onChange={(n) => edit((d) => (d.math_window.start = n))} />
@@ -249,19 +250,10 @@ export function RulesPage() {
 
       {err && <p className="error">{err.message}</p>}
 
-      <div className="actions">
-        <button type="button" className="ghost" onClick={() => window.confirm("Restore the default scheduling rules?") && reset.mutate()}>
-          Reset to defaults
-        </button>
-        <span className="grow" />
-        {dirty && <span className="dirty-pill">Unsaved changes</span>}
-        <button type="button" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
-          {save.isPending ? "Saving…" : dirty ? "Save rules" : "Saved"}
-        </button>
-        <button type="button" className="primary" disabled={saveAndGo.isPending} onClick={() => saveAndGo.mutate(draft)}>
-          {saveAndGo.isPending ? "Saving…" : "Save & generate"}
-        </button>
-      </div>
+      <button type="button" className="ghost" onClick={() => window.confirm("Restore the default scheduling rules?") && reset.mutate()}>
+        Reset to defaults
+      </button>
+      </fieldset>
     </div>
   );
 }

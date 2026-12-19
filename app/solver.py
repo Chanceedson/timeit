@@ -42,6 +42,8 @@ class Session:
                        # booked once; each option has its own room+lecturer
     name: str = ""
     kind: str = ""
+    # These ordered display roles do not reserve lecturer time.
+    co_lecturers: list = field(default_factory=list)
     assistants: list = field(default_factory=list)
     color: str = ""
     retaker_cohorts: list = field(default_factory=list)
@@ -70,7 +72,7 @@ def dataset_to_inputs(ds):
             sid=sp.id, course=f"{sp.code}-{sp.name} ({sp.kind})", duration=sp.hours,
             room_type=sp.room_type, lecturer=sp.lecturer, cohorts=list(sp.cohorts),
             slot=sp.elective_group, name=sp.name, kind=sp.kind,
-            assistants=list(sp.assistants), link=sp.shared_with,
+            co_lecturers=list(sp.co_lecturers), assistants=list(sp.assistants), link=sp.shared_with,
             color=(sp.color or colors[sp.code]).lower(),
             retaker_cohorts=list(sp.retaker_cohorts),
         ))
@@ -86,7 +88,7 @@ def _pairs(sess):
     return [tuple(v) for v in groups.values() if len(v) == 2]
 
 
-def build_and_solve(rules: Rules, dataset, time_limit: float = 30):
+def build_and_solve(rules: Rules, dataset, time_limit: float = 30, *, diagnose=False):
     sessions, ROOMS, SPLIT_PAIRS = dataset_to_inputs(dataset)
     if not sessions:
         return [], {"status": "OPTIMAL", "objective": 0.0, "spread_violations": 0,
@@ -117,7 +119,34 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30):
         if s.slot and s.slot not in slot_rep:
             slot_rep[s.slot] = s.sid
 
+    # A separate feasibility run can switch off whole bookings. Elective options
+    # and linked lab halves stay together when extracting a conflicting subset.
+    assumptions = {}
+    resources = {}
+    presence = {}
+
+    def resource(key):
+        if key not in resources:
+            resources[key] = model.NewBoolVar(key)
+        return resources[key]
+
+    def resource_interval(session, key, assigned):
+        # In the diagnostic pass only, a resource can be relaxed independently
+        # of the booking. The production pass always enforces every conflict.
+        active = model.NewBoolVar(f"{session.sid}_{key}")
+        model.AddBoolAnd([assigned, resource(key)]).OnlyEnforceIf(active)
+        model.AddBoolOr([assigned.Not(), resource(key).Not(), active])
+        start = global_start_vars[session.sid]
+        return model.NewOptionalIntervalVar(start, session.duration, start + session.duration, active, key)
+
     for s in sessions:
+        if diagnose:
+            key = ("slot", s.slot) if s.slot else ("pair", s.link) if s.link else ("session", s.sid)
+            if key not in assumptions:
+                assumptions[key] = (model.NewBoolVar(f"include_{s.sid}"), [])
+            present, members = assumptions[key]
+            members.append(s.sid)
+            presence[s.sid] = present
         rep = slot_rep.get(s.slot) if s.slot else None
         if rep and rep != s.sid:
             assert by_sid[rep].duration == s.duration, f"slot {s.slot}: options must share a duration"
@@ -144,39 +173,52 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30):
             model.Add(gstart == day * 100 + start)
             global_start_vars[s.sid] = gstart
 
-            interval = model.NewIntervalVar(gstart, s.duration, gstart + s.duration, f"iv_{s.sid}")
+            if diagnose:
+                interval = model.NewOptionalIntervalVar(gstart, s.duration, gstart + s.duration, present, f"iv_{s.sid}")
+            else:
+                interval = model.NewIntervalVar(gstart, s.duration, gstart + s.duration, f"iv_{s.sid}")
             interval_vars[s.sid] = interval
 
         candidates = eligible_rooms_by_type[s.room_type]
         room_choice = model.NewIntVarFromDomain(
-            cp_model.Domain.FromValues(range(len(candidates))), f"room_{s.sid}"
+            cp_model.Domain.FromValues(range(-1 if diagnose else 0, len(candidates))), f"room_{s.sid}"
         )
         room_vars[s.sid] = room_choice
+        if diagnose:
+            model.Add(room_choice >= 0).OnlyEnforceIf(present)
+            model.Add(room_choice == -1).OnlyEnforceIf(present.Not())
         for i, rname in enumerate(candidates):
             is_this_room = model.NewBoolVar(f"is_{s.sid}_{rname}")
             model.Add(room_choice == i).OnlyEnforceIf(is_this_room)
             model.Add(room_choice != i).OnlyEnforceIf(is_this_room.Not())
-            opt_interval = model.NewOptionalIntervalVar(
-                gstart, s.duration, gstart + s.duration, is_this_room, f"opt_{s.sid}_{rname}"
-            )
+            if diagnose:
+                opt_interval = resource_interval(s, f"Room {rname}", is_this_room)
+            else:
+                opt_interval = model.NewOptionalIntervalVar(
+                    gstart, s.duration, gstart + s.duration, is_this_room, f"opt_{s.sid}_{rname}"
+                )
             room_interval_by_room[rname].append(opt_interval)
 
             for ri, ur in enumerate(rules.unavailability):
                 if not ur.enabled or ur.room != rname:
                     continue
+                guard = [is_this_room]
+                if diagnose:
+                    guard.append(resource(f"Blocked {rname} on {', '.join(ur.days)} {ur.start:02d}:00–{ur.end:02d}:00"))
                 for dname in ur.days:
                     d_idx = DAY_IDX[dname]
                     if ur.start <= DAY_START and ur.end >= DAY_END:
-                        model.Add(day != d_idx).OnlyEnforceIf(is_this_room)
+                        model.Add(day != d_idx).OnlyEnforceIf(guard)
                         continue
                     on_day = model.NewBoolVar(f"ua_{ri}_{dname}_{s.sid}_{rname}")
                     model.Add(day == d_idx).OnlyEnforceIf(on_day)
                     model.Add(day != d_idx).OnlyEnforceIf(on_day.Not())
                     before_blk = model.NewBoolVar(f"uab_{ri}_{dname}_{s.sid}_{rname}")
-                    model.Add(end <= ur.start).OnlyEnforceIf([is_this_room, on_day, before_blk])
-                    model.Add(start >= ur.end).OnlyEnforceIf([is_this_room, on_day, before_blk.Not()])
+                    model.Add(end <= ur.start).OnlyEnforceIf([*guard, on_day, before_blk])
+                    model.Add(start >= ur.end).OnlyEnforceIf([*guard, on_day, before_blk.Not()])
 
-        interval_by_lecturer.setdefault(s.lecturer, []).append(interval)
+        teaching = resource_interval(s, f"Lecturer {s.lecturer}", present) if diagnose else interval
+        interval_by_lecturer.setdefault(s.lecturer, []).append(teaching)
         for c in s.cohorts:
             interval_by_cohort.setdefault(c, []).append(interval)
 
@@ -195,6 +237,10 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30):
             cohort_sids[c].add(rep_sid)
 
     for cohort, sids in cohort_sids.items():
+        if diagnose:
+            model.AddNoOverlap([resource_interval(by_sid[sid], f"Cohort {cohort}", presence[sid])
+                                for sid in sorted(sids)])
+            continue
         sids = sorted(sids)
         for i in range(len(sids)):
             for j in range(i + 1, len(sids)):
@@ -205,7 +251,8 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30):
         a, b = by_sid[a_sid], by_sid[b_sid]
         assert a.lecturer == b.lecturer
 
-        model.Add(room_vars[a_sid] == room_vars[b_sid])
+        linked = [resource(f"Linked practical {a.link}")] if diagnose else []
+        model.Add(room_vars[a_sid] == room_vars[b_sid]).OnlyEnforceIf(linked)
 
         day_a, day_b = day_vars[a_sid], day_vars[b_sid]
         start_a, start_b = start_vars[a_sid], start_vars[b_sid]
@@ -224,13 +271,27 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30):
         model.Add(start_a >= LUNCH_END).OnlyEnforceIf([same_day, b_before_a_after])
 
         if LUNCH_ON:
-            model.AddBoolOr([a_before_b_after, b_before_a_after]).OnlyEnforceIf(same_day)
+            pair_guard = [same_day, *linked]
+            if diagnose:
+                pair_guard.append(assumptions[("pair", a.link)][0])
+            model.AddBoolOr([a_before_b_after, b_before_a_after]).OnlyEnforceIf(pair_guard)
 
         day_diff = model.NewIntVar(-4, 4, f"daydiff_{a_sid}_{b_sid}")
         model.Add(day_diff == day_a - day_b)
         abs_day_diff = model.NewIntVar(0, 4, f"absdaydiff_{a_sid}_{b_sid}")
         model.AddAbsEquality(abs_day_diff, day_diff)
-        model.Add(abs_day_diff == 1).OnlyEnforceIf(same_day.Not())
+        model.Add(abs_day_diff == 1).OnlyEnforceIf([same_day.Not(), *linked])
+
+    if diagnose:
+        model.AddAssumptions([literal for literal, _ in assumptions.values()])
+        model.AddAssumptions(list(resources.values()))
+        solver = cp_model.CpSolver()
+        solver.parameters.num_search_workers = 1
+        solver.parameters.max_time_in_seconds = time_limit
+        status = solver.Solve(model)
+        core = set(solver.SufficientAssumptionsForInfeasibility()) if status == cp_model.INFEASIBLE else set()
+        ids = [sid for literal, members in assumptions.values() if literal.Index() in core for sid in members]
+        return ids, [name for name, literal in resources.items() if literal.Index() in core]
 
     # =========================================================
     # SOFT CONSTRAINTS -- objective function
@@ -328,7 +389,7 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30):
     status = solver.Solve(model)
 
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return None, {"status": "INFEASIBLE"}
+        return None, {"status": solver.StatusName(status)}
 
     results = []
     for s in sessions:
@@ -442,7 +503,7 @@ def verify_rules(results, rules: Rules):
 def sessions_as_dicts(results):
     return [
         {"sid": s.sid, "course": s.course, "code": course_base(s.course),
-         "name": s.name, "kind": s.kind, "color": s.color, "assistants": s.assistants, "day": day,
+         "name": s.name, "kind": s.kind, "color": s.color, "co_lecturers": s.co_lecturers, "assistants": s.assistants, "day": day,
          "start": st, "end": en, "room": room, "lecturer": s.lecturer,
          "cohorts": s.cohorts, "slot": s.slot}
         for s, day, st, en, room in results

@@ -42,7 +42,7 @@ SPEC: dict[str, list[tuple[str, bool, str]]] = {
         ("hours", True, "Hours per week for THIS session, a whole number 1-8. Example: 3"),
         ("room_type", True, "What it needs: lecture_room, technical_lab or computer_lab"),
         ("lecturer", True, "Initials of the main lecturer; must exist in Lecturers. Example: SH"),
-        ("assistants", False, "Other staff, initials separated by semicolons. Example: PO; OEM (shown on the timetable only)"),
+        ("assistants", False, "Teaching assistant initials separated by semicolons. Example: PO; OEM"),
         ("cohorts", True, "Cohorts attending, separated by semicolons; must exist in Cohorts. Example: EEE-Y1; ECE-Y1"),
         ("elective_group", False, "Sessions with the SAME text are alternatives held in one shared timeslot. Same hours and cohorts required."),
         ("shared_practical", False, "EXACTLY two sessions with the same text are the two halves of a shared practical (same lecturer and room type)."),
@@ -51,6 +51,7 @@ SPEC: dict[str, list[tuple[str, bool, str]]] = {
         ("retaker_cohorts", False, "Cohorts whose students retake this course, separated by semicolons. Example: EEE-Y2; ECE-Y2"),
         ("colour", False, "Timetable colour as hex. Example: #FFFF00. Blank = automatic."),
         ("session_id", False, "Optional unique id. Blank = generated (for example EEE1104-T1)."),
+        ("co_lecturers", False, "Additional lecturer initials in teaching order, separated by semicolons."),
     ],
     "Lecturers": [
         ("initials", True, "Short code shown on the timetable, 1-12 letters/digits, unique. Example: SH"),
@@ -85,7 +86,7 @@ ALIASES: dict[str, dict[str, str]] = {
         "kind": "type", "session_type": "type", "component": "type",
         "duration": "hours", "hours_per_week": "hours", "hrs": "hours",
         "room": "room_type", "needs": "room_type", "lecturer_initials": "lecturer", "teacher": "lecturer",
-        "assistant": "assistants", "assisting": "assistants",
+        "colecturers": "co_lecturers", "co_lecturer": "co_lecturers", "assistant": "assistants", "assisting": "assistants",
         "cohort": "cohorts", "classes": "cohorts", "class": "cohorts",
         "elective": "elective_group", "shared": "shared_practical", "shared_with": "shared_practical", "link": "shared_practical",
         "color": "colour", "retakers": "retaker_cohorts",
@@ -145,6 +146,7 @@ def dataset_to_tables(ds: Dataset) -> dict[str, list[dict]]:
         sessions.append({
             "course_code": s.code, "course_name": s.name, "type": s.kind, "hours": s.hours,
             "room_type": s.room_type, "lecturer": s.lecturer, "assistants": "; ".join(s.assistants),
+            "co_lecturers": "; ".join(s.co_lecturers),
             "cohorts": "; ".join(s.cohorts), "elective_group": s.elective_group or "",
             "shared_practical": s.shared_with or "",
             "required_hours": "" if s.required_hours is None else s.required_hours,
@@ -512,13 +514,25 @@ def _build_sessions(rows, lecturers: list[str], cohorts: list[str], issues) -> l
         lec = lect.get(lec_in.lower())
         if not lec:
             issues.error("Sessions", rn, "lecturer", f"Lecturer '{lec_in}' is not in the Lecturers table.{_suggest(lec_in, lecturers)}")
-        assistants = []
-        for a in _split(c.get("assistants", "")):
-            ca = lect.get(a.lower())
-            if not ca:
-                issues.error("Sessions", rn, "assistants", f"Assistant '{a}' is not in the Lecturers table.{_suggest(a, lecturers)}")
-            elif ca not in assistants:
-                assistants.append(ca)
+        assigned = {lec}
+        def staff(column):
+            result = []
+            for part in re.split(r"[;,|\n]", c.get(column, "")):
+                initials = part.strip()
+                if not initials:
+                    continue
+                person = lect.get(initials.lower())
+                if not person:
+                    issues.error("Sessions", rn, column, f"'{initials}' is not in the Lecturers table.{_suggest(initials, lecturers)}")
+                elif person in assigned:
+                    issues.error("Sessions", rn, column, f"Assign {person} only once per session.")
+                else:
+                    assigned.add(person)
+                    result.append(person)
+            return result
+
+        co_lecturers = staff("co_lecturers")
+        assistants = staff("assistants")
         cs = []
         for x in _split(c.get("cohorts", "")):
             cc = coh.get(x.lower())
@@ -567,7 +581,7 @@ def _build_sessions(rows, lecturers: list[str], cohorts: list[str], issues) -> l
         try:
             out.append(SessionSpec(
                 id=sid, code=code, name=name, kind=kind, hours=hours, room_type=rtype, lecturer=lec,
-                assistants=assistants, cohorts=cs, elective_group=c.get("elective_group") or None,
+                co_lecturers=co_lecturers, assistants=assistants, cohorts=cs, elective_group=c.get("elective_group") or None,
                 shared_with=c.get("shared_practical") or None, color=colour.lower() or None,
                 retaker_cohorts=rts, required_hours=req, required_practical_hours=req_p))
         except ValidationError as e:
@@ -625,7 +639,7 @@ def import_files(files: list[tuple[str, bytes]], current: Dataset, rules: Rules)
     if new_ds:
         h = health(rules, new_ds)
         report["data_problems"], report["data_notes"] = h["problems"], h["warnings"]
-        used = {s.lecturer for s in new_ds.sessions} | {a for s in new_ds.sessions for a in s.assistants}
+        used = {s.lecturer for s in new_ds.sessions} | {a for s in new_ds.sessions for a in s.co_lecturers + s.assistants}
         idle = [l.id for l in new_ds.lecturers if l.id not in used]
         if idle:
             report["data_notes"].append(f"{len(idle)} lecturer(s) teach nothing: {', '.join(idle[:8])}{'...' if len(idle) > 8 else ''}.")

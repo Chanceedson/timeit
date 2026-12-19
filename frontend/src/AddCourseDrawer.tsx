@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { dismissBackdrop } from "./Controls";
 import { ORIGINAL_PALETTE, ROOM_TYPES, type Dataset, type RoomType, type SessionSpec } from "./api";
 
 interface DraftSession {
@@ -139,7 +140,8 @@ export function AddCourseDrawer(props: {
         ref={dialogRef}
         className="drawer"
         aria-labelledby="add-course-title"
-        onCancel={(e) => { e.preventDefault(); onClose(); }}
+        onClick={dismissBackdrop}
+        onClose={() => { if (open) onClose(); }}
       >
         <header className="drawer-head">
           <div>

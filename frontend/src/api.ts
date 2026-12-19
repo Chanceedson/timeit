@@ -45,6 +45,7 @@ export interface SessionSpec {
   hours: number;
   room_type: RoomType;
   lecturer: string;
+  co_lecturers?: string[];
   assistants: string[];
   cohorts: string[];
   elective_group: string | null;
@@ -66,7 +67,9 @@ export interface CourseHours {
   cohorts: { cohort: string; total: number; practical: number; theory: number }[];
 }
 
+export interface Diagnostic { message: string; fix: string; targets: string[]; sessions: string[] }
 export interface Health {
+  diagnostics: Diagnostic[];
   hours: CourseHours[];
   problems: string[];
   warnings: string[];
@@ -93,6 +96,7 @@ export interface SessionRow {
   name: string;
   color: string;
   kind: string;
+  co_lecturers?: string[];
   assistants: string[];
   day: Day;
   start: number;
@@ -117,7 +121,8 @@ export interface RoomUtil {
 }
 
 export interface Schedule {
-  status: "OPTIMAL" | "FEASIBLE" | "INFEASIBLE";
+  status: "OPTIMAL" | "FEASIBLE" | "INFEASIBLE" | "UNKNOWN" | "MODEL_INVALID";
+  diagnostics?: Diagnostic[];
   report: {
     objective?: number;
     spread_violations?: number;
@@ -197,7 +202,7 @@ export const api = {
     files.forEach((f) => fd.append("files", f));
     return req<ImportReport>(`/api/upload?apply=${apply}`, { method: "POST", body: fd });
   },
-  generate: () => req<Schedule>("/api/generate?time_limit=20", json("POST")),
+  generate: (seconds = 20) => req<Schedule>(`/api/generate?time_limit=${seconds}`, json("POST")),
 };
 
 export const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;

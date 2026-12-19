@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useDismissOutside } from "./Controls";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { flush } from "./Autosave";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { api, DAYS, hh, ROOM_TYPES, type Lecturer, type RoomUtil, type Schedule, type SessionRow } from "./api";
 
 type ViewMode = "cohort" | "lecturer" | "room" | "venues";
@@ -20,7 +22,7 @@ function blocksFor(sessions: SessionRow[], mode: "cohort" | "lecturer" | "room",
       mode === "cohort"
         ? s.cohorts.includes(target)
         : mode === "lecturer"
-          ? s.lecturer === target || s.assistants.includes(target)
+          ? s.lecturer === target || s.co_lecturers?.includes(target) || s.assistants.includes(target)
           : s.room === target;
     if (!match) continue;
     // Options in the same elective slot share one block in cohort view; otherwise each session is its own block.
@@ -30,6 +32,27 @@ function blocksFor(sessions: SessionRow[], mode: "cohort" | "lecturer" | "room",
     else map.set(key, { key, day: DAYS.indexOf(s.day), start: s.start, end: s.end, items: [s] });
   }
   return [...map.values()];
+}
+
+// A co-lecturer or assistant can appear on overlapping bookings. Give
+// each simultaneous booking its own row so every detail remains reachable.
+function layoutWeek(blocks: Block[]) {
+  let next = 2;
+  const positions = new Map<string, number>();
+  const days = DAYS.map((_, day) => {
+    const ends: number[] = [];
+    for (const block of blocks.filter(b => b.day === day).sort((a, b) => a.start - b.start)) {
+      const free = ends.findIndex(end => end <= block.start);
+      const lane = free < 0 ? ends.length : free;
+      ends[lane] = block.end;
+      positions.set(block.key, next + lane);
+    }
+    const count = Math.max(1, ends.length);
+    const span = `${next} / span ${count}`;
+    next += count;
+    return span;
+  });
+  return { days, positions, count: next - 2 };
 }
 
 function Grid({
@@ -50,6 +73,7 @@ function Grid({
   const [h0, h1] = data.hours ?? [8, 17];
   const cols = h1 - h0;
   const blocks = useMemo(() => blocksFor(data.sessions, mode, target), [data.sessions, mode, target]);
+  const layout = useMemo(() => layoutWeek(blocks), [blocks]);
   const lunch = data.lunch;
   const showLunch = lunch?.enabled && lunch.start >= h0 && lunch.start < h1;
   const totalHours = useMemo(() => blocks.reduce((acc, b) => acc + (b.end - b.start), 0), [blocks]);
@@ -59,11 +83,11 @@ function Grid({
       <div className="grid-sheet-head">
         <h3>{title}</h3>
         <span className="muted small mono">
-          {blocks.length} {blocks.length === 1 ? "slot" : "slots"} · {totalHours}h/week
+          <span>{blocks.length} {blocks.length === 1 ? "slot" : "slots"}</span> <span>({totalHours} h/week)</span>
         </span>
       </div>
       <div className="gridwrap">
-        <div className="grid" style={{ gridTemplateColumns: `56px repeat(${cols}, minmax(82px, 1fr))` }}>
+        <div className="grid" style={{ gridTemplateRows: `36px repeat(${layout.count}, minmax(96px, auto))`, gridTemplateColumns: `56px repeat(${cols}, minmax(82px, 1fr))` }}>
           <div className="hd" style={{ gridRow: 1, gridColumn: 1 }} />
           {Array.from({ length: cols }, (_, i) => (
             <div className="hd" key={i} style={{ gridRow: 1, gridColumn: i + 2 }}>
@@ -71,20 +95,20 @@ function Grid({
             </div>
           ))}
           {DAYS.map((d, r) => (
-            <div className="day" key={d} style={{ gridRow: r + 2, gridColumn: 1 }}>
+            <div className="day" key={d} style={{ gridRow: layout.days[r], gridColumn: 1 }}>
               {d}
             </div>
           ))}
           {DAYS.flatMap((d, r) =>
             Array.from({ length: cols }, (_, i) => (
-              <div className="cell" key={`${d}${i}`} style={{ gridRow: r + 2, gridColumn: i + 2 }} />
+              <div className="cell" key={`${d}${i}`} style={{ gridRow: layout.days[r], gridColumn: i + 2 }} />
             )),
           )}
           {showLunch && lunch && (
             <div
               className="lunch"
               style={{
-                gridRow: "2 / span 5",
+                gridRow: `2 / span ${layout.count}`,
                 gridColumn: `${lunch.start - h0 + 2} / span ${Math.min(lunch.end, h1) - lunch.start}`,
               }}
             >
@@ -96,7 +120,7 @@ function Grid({
             const first = b.items[0];
             const isSelected = selectedKey === b.key;
             const blockStyle = {
-              gridRow: b.day + 2,
+              gridRow: layout.positions.get(b.key),
               gridColumn: `${b.start - h0 + 2} / span ${b.end - b.start}`,
               "--block-color": first.color,
             } as CSSProperties;
@@ -118,7 +142,7 @@ function Grid({
                     </span>
                     {b.items.map((s) => (
                       <span className="sblock-meta" key={s.sid}>
-                        {s.code} {s.name} · {s.room}
+                        {s.code} {s.name} ({s.room})
                       </span>
                     ))}
                   </>
@@ -131,8 +155,8 @@ function Grid({
                     <span className="sblock-name">{first.name}</span>
                     <span className="sblock-meta">
                       {mode === "room" ? first.cohorts.join(", ") : first.room}
-                      {" · "}
-                      {mode === "lecturer" ? first.cohorts.join(", ") : `${first.lecturer}${first.assistants.length ? ` +${first.assistants.length}` : ""}`}
+                      <br />
+                      {mode === "lecturer" ? `${first.lecturer === target ? "Primary" : first.co_lecturers?.includes(target) ? "Co-lecturer" : "Assistant"} · ${first.cohorts.join(", ")}` : [first.lecturer, first.co_lecturers?.length && `Co: ${first.co_lecturers.join(", ")}`, first.assistants.length && `TA: ${first.assistants.join(", ")}`].filter(Boolean).join(" · ")}
                     </span>
                   </>
                 )}
@@ -158,6 +182,10 @@ function SessionInspector({
     const found = lecturers.find((l) => l.id === id);
     return found ? `${found.name} (${found.id})` : id;
   };
+  useDismissOutside(".inspector", (_, escape) => {
+    if (escape) document.querySelector<HTMLElement>(".sblock.selected")?.focus();
+    onClose();
+  }, ".sblock");
   const first = block.items[0];
   const dayLabel = DAYS[block.day] ?? first.day;
   const timeRange = `${hh(block.start)}–${hh(block.end)}`;
@@ -172,11 +200,11 @@ function SessionInspector({
         <div>
           <h3>
             {block.items.length > 1
-              ? `Elective slot · ${dayLabel} ${timeRange}`
+              ? `Elective slot on ${dayLabel} ${timeRange}`
               : `${first.code} — ${first.name}`}
           </h3>
           <span className="muted small mono">
-            {dayLabel} · {timeRange} ({block.end - block.start}h)
+            {dayLabel} {timeRange} ({block.end - block.start}h)
           </span>
         </div>
         <button type="button" className="ghost small inspector-close" onClick={onClose}>
@@ -202,12 +230,18 @@ function SessionInspector({
             <dd>{s.room}</dd>
           </div>
           <div>
-            <dt>Lecturer</dt>
+            <dt>Primary lecturer</dt>
             <dd>{nameOf(s.lecturer)}</dd>
           </div>
+          {!!s.co_lecturers?.length && (
+            <div>
+              <dt>Co-lecturers</dt>
+              <dd>{s.co_lecturers.map(nameOf).join(", ")}</dd>
+            </div>
+          )}
           {s.assistants.length > 0 && (
             <div>
-              <dt>Assisting</dt>
+              <dt>Teaching assistants</dt>
               <dd>{s.assistants.map(nameOf).join(", ")}</dd>
             </div>
           )}
@@ -287,7 +321,7 @@ function VenueLoad({ data }: { data: Schedule }) {
               {g.label}s <span className="muted">({g.rooms.length})</span>
             </b>
             <span className={`pct ${loadClass(g.pct)}`}>
-              {g.booked}h of {g.available}h · {g.pct}%
+              {g.booked}h of {g.available}h ({g.pct}%)
             </span>
           </div>
           <LoadBar pct={g.pct} />
@@ -299,14 +333,14 @@ function VenueLoad({ data }: { data: Schedule }) {
                   <LoadBar pct={u.pct} />
                 </span>
                 <span className={`pct ${loadClass(u.pct)}`}>
-                  {u.booked}h of {u.available}h · {u.pct}%
+                  {u.booked}h of {u.available}h ({u.pct}%)
                 </span>
                 {u.pct >= 85 && <span className="tag warn">tight</span>}
                 {u.pct < 25 && <span className="tag">barely used</span>}
               </summary>
               <p className="small muted">
-                {u.sessions} session{u.sessions === 1 ? "" : "s"} · busiest day {u.busiest_day.day} (
-                {u.busiest_day.booked}h) · {u.by_day.map((d) => `${d.day} ${d.booked}/${d.available}h`).join(" · ")}
+                {u.sessions} session{u.sessions === 1 ? "" : "s"}<br />Busiest day {u.busiest_day.day} (
+                {u.busiest_day.booked}h)<div className="daily-hours">{u.by_day.map(d => <span key={d.day}>{d.day} {d.booked}/{d.available}h</span>)}</div>
               </p>
               <HourMap u={u} h0={h0} />
             </details>
@@ -338,10 +372,21 @@ export function TimetablePage() {
     initialData: null,
     staleTime: Infinity,
   });
+  const navigate = useNavigate();
   const gen = useMutation({
-    mutationFn: api.generate,
+    mutationFn: async (seconds: number) => {
+      if (!await flush(qc)) throw new Error("Resolve the save error before generating.");
+      const data = qc.getQueryData(["dataset"]);
+      const rules = qc.getQueryData(["rules"]);
+      const result = await api.generate(seconds);
+      if (data !== qc.getQueryData(["dataset"]) || rules !== qc.getQueryData(["rules"])) {
+        throw new Error("Inputs changed. Generate again to use the latest changes.");
+      }
+      return result;
+    },
     onSuccess: (d) => {
       qc.setQueryData(["schedule"], d);
+      if (d.diagnostics?.length) navigate({ to: "/diagnostics" });
       setSelectedBlock(null);
     },
   });
@@ -352,13 +397,14 @@ export function TimetablePage() {
   const [selectedBlock, setSelectedBlock] = useState<Block | null>(null);
   const started = useRef(false);
 
-  // "Save & generate" on the Data or Rules page asks us to run immediately.
+
   useEffect(() => {
     if (started.current) return;
     started.current = true;
     if (qc.getQueryData(["autorun"])) {
+      const seconds = qc.getQueryData(["autorun"]) === 60 ? 60 : 20;
       qc.setQueryData(["autorun"], false);
-      gen.mutate();
+      gen.mutate(seconds);
     }
   }, [qc, gen]);
 
@@ -366,11 +412,11 @@ export function TimetablePage() {
   const activeCohort = cohorts.includes(cohort) ? cohort : cohorts[0] ?? "";
 
   const lecturersInSchedule = useMemo(() => {
-    if (!schedule || schedule.status === "INFEASIBLE") return [];
+    if (!schedule || !schedule.sessions.length) return [];
     const ids = new Set<string>();
     for (const s of schedule.sessions) {
       ids.add(s.lecturer);
-      for (const a of s.assistants) ids.add(a);
+      for (const a of [...s.co_lecturers ?? [], ...s.assistants]) ids.add(a);
     }
     const metaLecturers = metaQ.data?.lecturers ?? [];
     return [...ids]
@@ -386,7 +432,7 @@ export function TimetablePage() {
     : lecturersInSchedule[0]?.id ?? "";
 
   const roomsInSchedule = useMemo(() => {
-    if (!schedule || schedule.status === "INFEASIBLE") return [];
+    if (!schedule || !schedule.sessions.length) return [];
     return [...new Set(schedule.sessions.map((s) => s.room))].sort((a, b) => a.localeCompare(b));
   }, [schedule]);
 
@@ -395,7 +441,7 @@ export function TimetablePage() {
   const r = schedule?.report;
   const allOk =
     schedule &&
-    schedule.status !== "INFEASIBLE" &&
+    schedule.sessions.length > 0 &&
     Object.values(schedule.checks).every((p) => !p || p.length === 0);
 
   const switchView = (next: ViewMode) => {
@@ -413,7 +459,7 @@ export function TimetablePage() {
           </p>
         </div>
         <div className="titlebar-actions">
-          {schedule && schedule.status !== "INFEASIBLE" && (
+          {schedule && schedule.sessions.length > 0 && (
             <>
               <button type="button" onClick={() => window.print()}>
                 Print sheet
@@ -427,7 +473,7 @@ export function TimetablePage() {
             type="button"
             className="primary"
             disabled={gen.isPending || !rulesQ.data}
-            onClick={() => gen.mutate()}
+            onClick={() => gen.mutate(20)}
           >
             {gen.isPending ? "Solving…" : schedule ? "Generate again" : "Generate timetable"}
           </button>
@@ -444,7 +490,7 @@ export function TimetablePage() {
             technical labs, and computer labs while respecting operating hours, lunch breaks, and external room blocks.
           </p>
           <div className="row">
-            <button type="button" className="primary" disabled={!rulesQ.data} onClick={() => gen.mutate()}>
+            <button type="button" className="primary" disabled={!rulesQ.data} onClick={() => gen.mutate(20)}>
               Generate timetable
             </button>
             <Link to="/" className="btn">
@@ -457,15 +503,15 @@ export function TimetablePage() {
         </section>
       )}
 
-      {schedule?.status === "INFEASIBLE" && (
+      {schedule && !schedule.sessions.length && !gen.isPending && (
         <div className="banner bad">
-          <b>No timetable can be built from this data and these rules.</b>
+          <b>Timetable unavailable</b>
           <ul>{schedule.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-          Fix these on the Data or Rules page, then generate again.
+          <Link to="/diagnostics">Review causes and fixes</Link>
         </div>
       )}
 
-      {schedule && schedule.status !== "INFEASIBLE" && (
+      {schedule && schedule.sessions.length > 0 && (
         <>
           <div className={`banner ${allOk ? "good" : "bad"}`}>
             {allOk
@@ -475,7 +521,7 @@ export function TimetablePage() {
 
           <div className="checks-grid">
             <ul className="checks">
-              <Check label="No lecturer, room or cohort is double-booked" problems={schedule.checks.conflicts} />
+              <Check label="No primary lecturer, room or cohort is double-booked" problems={schedule.checks.conflicts} />
               <Check label="Shared practicals follow the lab rule" problems={schedule.checks.split_practicals} />
               <Check label="Teaching hours, lunch and blocked rooms respected" problems={schedule.checks.rules} />
             </ul>
@@ -571,7 +617,7 @@ export function TimetablePage() {
                 data={schedule}
                 mode="cohort"
                 target={activeCohort}
-                title={`${activeCohort} · Weekly timetable`}
+                title={`${activeCohort} weekly timetable`}
                 selectedKey={selectedBlock?.key ?? null}
                 onSelect={(b) => setSelectedBlock((cur) => (cur?.key === b.key ? null : b))}
               />
@@ -601,7 +647,7 @@ export function TimetablePage() {
                 data={schedule}
                 mode="lecturer"
                 target={activeLecturer}
-                title={`${lecturersInSchedule.find((l) => l.id === activeLecturer)?.name ?? activeLecturer} · Teaching schedule`}
+                title={`${lecturersInSchedule.find((l) => l.id === activeLecturer)?.name ?? activeLecturer} teaching schedule`}
                 selectedKey={selectedBlock?.key ?? null}
                 onSelect={(b) => setSelectedBlock((cur) => (cur?.key === b.key ? null : b))}
               />
@@ -631,7 +677,7 @@ export function TimetablePage() {
                 data={schedule}
                 mode="room"
                 target={activeRoom}
-                title={`${activeRoom} · Room bookings`}
+                title={`${activeRoom} room bookings`}
                 selectedKey={selectedBlock?.key ?? null}
                 onSelect={(b) => setSelectedBlock((cur) => (cur?.key === b.key ? null : b))}
               />
