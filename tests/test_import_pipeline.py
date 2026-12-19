@@ -20,6 +20,12 @@ def generate(client, limit=15):
 
 
 # ---------------------------------------------------------------- template / export
+def test_fresh_timetable_has_no_sample_records(empty_client):
+    assert current(empty_client) == {"lecturers": [], "rooms": [], "cohorts": [], "sessions": []}
+    assert generate(empty_client)["status"] == "INFEASIBLE"
+    assert len(empty_client.get("/api/samples").json()) >= 2
+
+
 def test_template_has_the_documented_structure(client):
     r = client.get("/api/template.xlsx")
     assert r.status_code == 200

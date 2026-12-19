@@ -10,12 +10,20 @@ SAMPLE = ROOT / "sample"
 
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch):
+def empty_client(tmp_path, monkeypatch):
     """A client whose saved rules/data live in a temp folder, so tests never touch real data."""
     from app import main
     monkeypatch.setattr(main, "RULES_PATH", tmp_path / "rules.json")
     monkeypatch.setattr(main, "DATASET_PATH", tmp_path / "dataset.json")
     return TestClient(main.app)
+
+
+@pytest.fixture()
+def client(empty_client):
+    """Start import and round-trip tests with the full case study."""
+    empty_client.post("/api/dataset/reset").raise_for_status()
+    empty_client.post("/api/rules/reset").raise_for_status()
+    return empty_client
 
 
 def files_of(*paths):

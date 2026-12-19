@@ -38,13 +38,13 @@ _lock = Lock()
 def load_rules() -> Rules:
     if RULES_PATH.exists():
         return Rules.model_validate_json(RULES_PATH.read_text())
-    return Rules.default()
+    return Rules()
 
 
 def load_dataset() -> Dataset:
     if DATASET_PATH.exists():
         return Dataset.model_validate_json(DATASET_PATH.read_text())
-    return Dataset.default()
+    return Dataset(lecturers=[], rooms=[], cohorts=[], sessions=[])
 
 
 def _write(path: Path, model) -> None:
@@ -225,6 +225,8 @@ def generate(time_limit: float = 20):
         return {"status": "INFEASIBLE", "sessions": [], "report": {}, "checks": {},
                 "cohorts": [], "reasons": reasons, "health": h}
 
+    if not ds.sessions:
+        return infeasible(["Add a course with at least one weekly session on the Data page."])
     if h["problems"]:                      # impossible before we even try
         return infeasible(h["problems"])
 

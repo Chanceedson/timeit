@@ -66,13 +66,13 @@ function Report({ r, applied }: { r: ImportReport; applied: boolean }) {
   );
 }
 
-export function ImportTab({ dirty, onChanged }: { dirty: boolean; onChanged: (d: Dataset) => void }) {
+export function ImportTab({ dirty, onChanged, samplesOnly }: { samplesOnly: boolean; dirty: boolean; onChanged: (d: Dataset) => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
-  const samplesQ = useQuery({ queryKey: ["samples"], queryFn: api.samples });
-  const guideQ = useQuery({ queryKey: ["guide"], queryFn: api.formatGuide });
+  const samplesQ = useQuery({ queryKey: ["samples"], queryFn: api.samples, enabled: samplesOnly });
+  const guideQ = useQuery({ queryKey: ["guide"], queryFn: api.formatGuide, enabled: !samplesOnly });
 
   const refresh = async () => {
     qc.setQueryData(["schedule"], null); // the old timetable no longer matches
@@ -95,11 +95,12 @@ export function ImportTab({ dirty, onChanged }: { dirty: boolean; onChanged: (d:
   const report = apply.data ?? check.data;
   const err = check.error ?? apply.error ?? sample.error;
 
-  return (
-    <>
+  if (samplesOnly) return (
       <section className="card">
-        <header><h3>Quick start: sample data</h3><span className="muted small">Loads the data, then builds the timetable</span></header>
+        <header><h3>Sample timetables</h3><span className="muted small">Loads the data, then builds the timetable</span></header>
         <p className="hint">Load a ready-made data set and go straight to a generated timetable.</p>
+        {samplesQ.isPending && <p role="status">Loading samples…</p>}
+        {(samplesQ.error || sample.error) && <p role="alert" className="error">{(samplesQ.error ?? sample.error)?.message}</p>}
         <div className="samples">
           {(samplesQ.data ?? []).map((s) => (
             <div className="sample" key={s.id}>
@@ -116,7 +117,10 @@ export function ImportTab({ dirty, onChanged }: { dirty: boolean; onChanged: (d:
           ))}
         </div>
       </section>
+  );
 
+  return (
+    <>
       <section className="card">
         <header><h3>Upload your own data</h3><span className="muted small">Excel (.xlsx) or CSV</span></header>
         <p className="hint">

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { CourseEntry } from "./CourseEntry";
+import { EntryForm, type Edit, type Resource } from "./EntryForm";
 import { ImportTab } from "./ImportTab";
 import { api, ORIGINAL_PALETTE, ROOM_TYPES, type Dataset, type Health, type Lecturer, type RoomType, type SessionSpec } from "./api";
 
-type Tab = "sessions" | "lecturers" | "rooms" | "cohorts" | "import";
-type Edit = (fn: (d: Dataset) => void) => void;
+type Tab = "sessions" | Resource;
+type View = "entry" | "records" | "import" | "samples";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -103,10 +105,9 @@ function Capacity({ health, stale }: { health?: Health; stale: boolean }) {
   if (!health) return <section className="card cap"><p className="muted">{stale ? "Fix the highlighted problem to see capacity." : "Checking capacity…"}</p></section>;
   const busiest = health.lecturers[0];
   return (
-    <section className="card cap">
+    <section className="cap">
       <header>
-        <h3>Capacity &amp; hours check</h3>
-        <span className="muted small">Updates as you edit · {health.week_hours}h teaching week</span>
+        <span className="muted small">{health.week_hours}h teaching week</span>
       </header>
       <div className="bars">
         {health.room_types.map((r) => (
@@ -221,7 +222,6 @@ function SessionRow(props: {
 function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; retakersOn: boolean }) {
   const [search, setSearch] = useState("");
   const [cohort, setCohort] = useState("");
-
   const groups = useMemo(() => {
     const map = new Map<string, { key: string; code: string; name: string; sessions: SessionSpec[] }>();
     for (const s of draft.sessions) {
@@ -254,18 +254,19 @@ function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; 
       <datalist id="shared-links">{sharedLinks.map((g) => <option key={g} value={g} />)}</datalist>
 
       <div className="row toolbar">
-        <input className="grow" type="search" placeholder="Search course, code or lecturer…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <select value={cohort} onChange={(e) => setCohort(e.target.value)}>
+        <input className="grow" type="search" aria-label="Search courses" placeholder="Search course, code or lecturer…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select aria-label="Filter by cohort" value={cohort} onChange={(e) => setCohort(e.target.value)}>
           <option value="">All cohorts</option>
           {draft.cohorts.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
-        <button type="button" onClick={() => {
-          const n = groups.filter((g) => g.code.startsWith("NEW")).length + 1;
-          edit((d) => { const cs = cohort ? [cohort] : d.cohorts.slice(0, 1); d.sessions.push(blank(`NEW${n}`, "New course", cs, suggestColor(d, cs))); });
-        }}>+ Add course</button>
       </div>
 
-      {visible.length === 0 && <p className="muted">No courses match.</p>}
+      {groups.length > 0 && visible.length === 0 && (
+        <div className="row">
+          <p className="muted">No courses match your filters.</p>
+          <button type="button" onClick={() => { setSearch(""); setCohort(""); }}>Clear filters</button>
+        </div>
+      )}
 
       {visible.map((g) => {
         const ids = new Set(g.sessions.map((s) => s.id));
@@ -387,7 +388,7 @@ function LecturersTab({ draft, edit }: { draft: Dataset; edit: Edit }) {
     }
     return m;
   }, [draft.sessions]);
-  const assisting = (id: string) => draft.sessions.filter((s) => s.assistants.includes(id)).length;
+  const assisting = (lid: string) => draft.sessions.filter((s) => s.assistants.includes(lid)).length;
 
   return (
     <section className="card">
@@ -409,10 +410,6 @@ function LecturersTab({ draft, edit }: { draft: Dataset; edit: Edit }) {
           );
         })}
       </div>
-      <button type="button" className="ghost" onClick={() => edit((d) => {
-        let n = 1; while (d.lecturers.some((l) => l.id === `NEW${n}`)) n++;
-        d.lecturers.push({ id: `NEW${n}`, name: "" });
-      })}>+ Add lecturer</button>
     </section>
   );
 }
@@ -436,16 +433,12 @@ function RoomsTab({ draft, edit }: { draft: Dataset; edit: Edit }) {
           </div>
         ))}
       </div>
-      <button type="button" className="ghost" onClick={() => edit((d) => {
-        let n = 1; while (d.rooms.some((r) => r.name === `Room${n}`)) n++;
-        d.rooms.push({ name: `Room${n}`, type: "lecture_room" });
-      })}>+ Add room</button>
     </section>
   );
 }
 
 function CohortsTab({ draft, edit }: { draft: Dataset; edit: Edit }) {
-  const count = (c: string) => draft.sessions.filter((s) => s.cohorts.includes(c)).length;
+  const count = (c: string) => draft.sessions.filter(s => s.cohorts.includes(c) || s.retaker_cohorts.includes(c)).length;
   return (
     <section className="card">
       <p className="hint">A cohort is a class that moves through the timetable together, for example ECE-Y3. Cohorts with sessions keep their name fixed.</p>
@@ -464,10 +457,6 @@ function CohortsTab({ draft, edit }: { draft: Dataset; edit: Edit }) {
           );
         })}
       </div>
-      <button type="button" className="ghost" onClick={() => edit((d) => {
-        let n = 1; while (d.cohorts.includes(`NEW-Y${n}`)) n++;
-        d.cohorts.push(`NEW-Y${n}`);
-      })}>+ Add cohort</button>
     </section>
   );
 }
@@ -480,6 +469,9 @@ export function DataPage() {
   const rulesQ = useQuery({ queryKey: ["rules"], queryFn: api.rules });
   const [draft, setDraft] = useState<Dataset | null>(null);
   const [tab, setTab] = useState<Tab>("sessions");
+  const [view, setView] = useState<View>("entry");
+  const [notice, setNotice] = useState("");
+  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (dsQ.data && !draft) setDraft(structuredClone(dsQ.data));
@@ -502,7 +494,7 @@ export function DataPage() {
     setDraft(structuredClone(d));
   };
   const save = useMutation({ mutationFn: api.saveDataset, onSuccess: afterSave });
-  const reset = useMutation({ mutationFn: api.resetDataset, onSuccess: afterSave });
+
   const saveGo = useMutation({
     mutationFn: api.saveDataset,
     onSuccess: (d) => {
@@ -512,7 +504,9 @@ export function DataPage() {
     },
   });
 
-  if (!draft) return <p className="muted">Loading data…</p>;
+  if (!draft) return dsQ.isError
+    ? <p role="alert">Couldn’t load timetable data. <button onClick={() => dsQ.refetch()}>Try again</button></p>
+    : <p role="status" className="muted">Loading data…</p>;
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(dsQ.data);
   const edit: Edit = (fn) =>
@@ -521,62 +515,112 @@ export function DataPage() {
       fn(c);
       return c;
     });
-  const err = save.error ?? reset.error ?? saveGo.error;
+  const err = save.error ?? saveGo.error;
   const blocked = problems.length > 0;
-  const tabs: { id: Tab; label: string; n?: number }[] = [
-    { id: "sessions", label: "Courses & sessions", n: new Set(draft.sessions.map((s) => s.code)).size },
-    { id: "lecturers", label: "Lecturers", n: draft.lecturers.length },
-    { id: "rooms", label: "Rooms", n: draft.rooms.length },
-    { id: "cohorts", label: "Cohorts", n: draft.cohorts.length },
+  const busy = save.isPending || saveGo.isPending;
+  const sections = [
+    { id: "sessions", label: "Courses", count: new Set(draft.sessions.map(s => s.code)).size },
+    { id: "cohorts", label: "Cohorts", count: draft.cohorts.length },
+    { id: "lecturers", label: "Lecturers", count: draft.lecturers.length },
+    { id: "rooms", label: "Rooms", count: draft.rooms.length },
+  ] as const;
+  const views = [
+    { id: "entry", label: "Data entry" },
+    { id: "records", label: "Entered data" },
+    { id: "samples", label: "Samples" },
     { id: "import", label: "Import / export" },
-  ];
+  ] as const;
+  const replaceDraft = (data: Dataset) => {
+    setDraft(structuredClone(data));
+    setRevision(n => n + 1);
+    setNotice("");
+    save.reset();
+    saveGo.reset();
+  };
+  const startNew = () => {
+    if (!window.confirm("Start with empty forms? Unsaved entries will be cleared. Your saved data stays available until you save the new timetable.")) return;
+    replaceDraft({ lecturers: [], rooms: [], cohorts: [], sessions: [] });
+    setView("entry");
+    setTab("sessions");
+  };
+  const active = sections.find(s => s.id === tab)!;
+  const manual = view === "entry" || view === "records";
 
   return (
-    <div className="page">
+    <div className="page data-page">
       <div className="titlebar">
-        <div>
-          <h2>Data</h2>
-          <p className="muted small" style={{ margin: 0 }}>
-            Courses, lecturers, rooms, and cohorts. Edit freely, then save before generating.
-          </p>
-        </div>
+        <h2>Timetable data</h2>
+        <button type="button" disabled={busy} onClick={startNew}>New timetable</button>
       </div>
-
-      <Capacity health={healthQ.data} stale={blocked} />
-
-      <div className="tabs" role="tablist">
-        {tabs.map((t) => (
-          <button key={t.id} role="tab" type="button" className={t.id === tab ? "on" : ""} onClick={() => setTab(t.id)}>
-            {t.label} {t.n !== undefined && <span className="count">{t.n}</span>}
-          </button>
+      <nav className="tabs" aria-label="Data views">
+        {views.map(v => (
+          <button type="button" key={v.id} className={`${v.id}-view${view === v.id ? " on" : ""}`}
+            aria-current={view === v.id ? "page" : undefined} disabled={busy}
+            onClick={() => { setView(v.id); setNotice(""); }}>{v.label}</button>
         ))}
-      </div>
-
-      {tab === "sessions" && <SessionsTab draft={draft} edit={edit} retakersOn={rulesQ.data?.retakers.enabled ?? true} />}
-      {tab === "lecturers" && <LecturersTab draft={draft} edit={edit} />}
-      {tab === "rooms" && <RoomsTab draft={draft} edit={edit} />}
-      {tab === "cohorts" && <CohortsTab draft={draft} edit={edit} />}
-      {tab === "import" && <ImportTab dirty={dirty} onChanged={(fresh) => setDraft(structuredClone(fresh))} />}
-
-      {tab !== "import" && (
+      </nav>
+      {manual && (
+        <div className="row section-switch">
+          <nav className="seg" aria-label="Data categories">
+            {sections.map(s => (
+              <button type="button" key={s.id} className={tab === s.id ? "on" : ""} aria-pressed={tab === s.id}
+                disabled={busy} onClick={() => { setTab(s.id); setNotice(""); }}>
+                {s.label}{view === "records" && ` (${s.count})`}
+              </button>
+            ))}
+          </nav>
+          <span role="status" className="entry-notice">{notice}</span>
+        </div>
+      )}
+      <fieldset className="data-editor" key={revision} disabled={busy} hidden={view !== "entry"}>
+        <legend className="data-editor-legend">Add timetable data</legend>
+        <div hidden={tab !== "sessions"}>
+          <CourseEntry draft={draft} edit={edit} notify={setNotice} />
+        </div>
+        {(["cohorts", "lecturers", "rooms"] as const).map(section => (
+          <section key={section} hidden={tab !== section} className="card">
+            <EntryForm section={section} draft={draft} edit={edit} onAdded={value => setNotice(`${value} added`)} />
+          </section>
+        ))}
+      </fieldset>
+      {view === "records" && (
+        <fieldset className="data-editor" disabled={busy}>
+          <legend className="data-editor-legend">Edit entered data</legend>
+          {active.count === 0 ? (
+            <div className="card row">
+              <span>No {active.label.toLowerCase()} added yet.</span>
+              <button type="button" onClick={() => setView("entry")}>Go to data entry</button>
+            </div>
+          ) : (
+            <>
+              {tab === "sessions" && <SessionsTab draft={draft} edit={edit} retakersOn={rulesQ.data?.retakers.enabled ?? true} />}
+              {tab === "lecturers" && <LecturersTab draft={draft} edit={edit} />}
+              {tab === "rooms" && <RoomsTab draft={draft} edit={edit} />}
+              {tab === "cohorts" && <CohortsTab draft={draft} edit={edit} />}
+            </>
+          )}
+        </fieldset>
+      )}
+      {!manual && <ImportTab key={view} samplesOnly={view === "samples"} dirty={dirty} onChanged={replaceDraft} />}
+      {manual && (
         <>
-      {blocked && <div className="error">{problems.map((p) => <div key={p}>{p}</div>)}</div>}
-      {err && <p className="error">{err.message}</p>}
-
-      <div className="actions">
-        <button type="button" className="ghost" onClick={() => window.confirm("Replace ALL data with the built-in case-study dataset (School of Engineering & Technology)? Your edits will be lost.") && reset.mutate()}>
-          Reset to sample data
-        </button>
-        <span className="grow" />
-        {dirty && <span className="dirty-pill">Unsaved changes</span>}
-        <button type="button" disabled={!dirty} onClick={() => setDraft(structuredClone(dsQ.data!))}>Discard</button>
-        <button type="button" disabled={!dirty || blocked || save.isPending} onClick={() => save.mutate(draft)}>
-          {save.isPending ? "Saving…" : dirty ? "Save changes" : "Saved"}
-        </button>
-        <button type="button" className="primary" disabled={blocked || saveGo.isPending} onClick={() => saveGo.mutate(draft)}>
-          {saveGo.isPending ? "Saving…" : "Save & generate"}
-        </button>
-      </div>
+          {blocked && <div role="alert" className="error">{problems.map(p => <div key={p}>{p}</div>)}</div>}
+          {err && <p role="alert" className="error">{err.message}</p>}
+          {view === "records" && <details className="card data-review">
+            <summary>Review capacity and teaching hours{!blocked && !!healthQ.data?.problems.length && " · Issues found"}</summary>
+            {healthQ.isError ? <p role="alert" className="error">{healthQ.error.message}</p>
+              : <Capacity health={blocked ? undefined : healthQ.data} stale={blocked} />}
+          </details>}
+          <div className="actions data-actions">
+            <span role="status" className={dirty ? "dirty-pill" : "muted small"}>
+              {busy ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}
+            </span>
+            <span className="grow" />
+            {dirty && <button type="button" disabled={busy} onClick={() => replaceDraft(dsQ.data!)}>Discard changes</button>}
+            <button type="button" disabled={!dirty || blocked || busy} onClick={() => save.mutate(draft)}>Save changes</button>
+            <button type="button" className="primary" disabled={!draft.sessions.length || blocked || busy}
+              onClick={() => saveGo.mutate(draft)}>Save &amp; generate</button>
+          </div>
         </>
       )}
     </div>
