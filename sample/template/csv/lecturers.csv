@@ -1,2 +1,4 @@
-﻿initials,name
-#EXAMPLE,Dr. Ssali Hussein
+﻿Initials *,Full Name *,Example Row (delete “Example” to import this row)
+BRM,Balinda Roland Mujungu,Example
+AK,Andrew Kato,Example
+JM,Joan Musoke,Example

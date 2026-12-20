@@ -3,7 +3,55 @@ import { useDismissOutside } from "./Controls";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { flush } from "./Autosave";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { api, DAYS, hh, ROOM_TYPES, type Lecturer, type RoomUtil, type Schedule, type SessionRow } from "./api";
+import { api, DAYS, hh, ROOM_TYPES, type Health, type Lecturer, type RoomUtil, type Schedule, type SessionRow } from "./api";
+
+function barClass(pct: number) {
+  return pct > 100 ? "bad" : pct >= 90 ? "warn" : "ok";
+}
+
+function Capacity({ health }: { health: Health }) {
+  const busiest = health.lecturers[0];
+  return (
+    <section className="cap">
+      <header>
+        <span className="muted small">{health.week_hours}h teaching week</span>
+      </header>
+      <div className="bars">
+        {health.room_types.map((r) => (
+          <div key={r.type} className="bar">
+            <div className="barlabel">
+              <span>{r.label} <span className="muted">({r.rooms})</span></span>
+              <span className={`pct ${barClass(r.pct)}`}>{r.demand}h of {r.capacity}h ({r.pct}%)</span>
+            </div>
+            <div className="track2"><div className={`fill ${barClass(r.pct)}`} style={{ width: `${Math.min(r.pct, 100)}%` }} /></div>
+          </div>
+        ))}
+      </div>
+      {busiest && <p className="muted small">Busiest lecturer: {busiest.name} ({busiest.id}), {busiest.demand}h a week.</p>}
+      {health.problems.map((p) => <p key={p} className="error">{p}</p>)}
+      {health.warnings.map((p) => <p key={p} className="note">{p}</p>)}
+    </section>
+  );
+}
+
+const reviewKey = "timetable.lastCapacityReview";
+
+function CapacityReview() {
+  // Editing inputs invalidates the live schedule, but the last generated review is a snapshot.
+  const { data: health } = useQuery<Health | null>({
+    queryKey: [reviewKey], enabled: false, gcTime: Infinity,
+    initialData: () => {
+      try { return JSON.parse(sessionStorage.getItem(reviewKey) ?? "null"); }
+      catch { return null; }
+    },
+  });
+  return (
+    <details className="card data-review">
+      <summary>Review capacity and teaching hours{!!health?.problems.length && " (issues found)"}</summary>
+      {health ? <Capacity health={health} /> : <p className="muted">No timetable has been generated yet.</p>}
+    </details>
+  );
+}
 
 type ViewMode = "cohort" | "lecturer" | "room" | "venues";
 
@@ -85,6 +133,12 @@ function Grid({
         <span className="muted small mono">
           <span>{blocks.length} {blocks.length === 1 ? "slot" : "slots"}</span> <span>({totalHours} h/week)</span>
         </span>
+        {mode === "cohort" && target && <div className="row cohort-downloads">
+          <a className="btn" download href={`/api/export.xlsx?cohort=${encodeURIComponent(target)}`}
+            aria-label={`Download ${target} timetable as Excel`}>Excel</a>
+          <a className="btn" download href={`/api/export.pdf?cohort=${encodeURIComponent(target)}`}
+            aria-label={`Download ${target} timetable as PDF`}>PDF</a>
+        </div>}
       </div>
       <div className="gridwrap">
         <div className="grid" style={{ gridTemplateRows: `36px repeat(${layout.count}, minmax(96px, auto))`, gridTemplateColumns: `56px repeat(${cols}, minmax(82px, 1fr))` }}>
@@ -156,7 +210,7 @@ function Grid({
                     <span className="sblock-meta">
                       {mode === "room" ? first.cohorts.join(", ") : first.room}
                       <br />
-                      {mode === "lecturer" ? `${first.lecturer === target ? "Primary" : first.co_lecturers?.includes(target) ? "Co-lecturer" : "Assistant"} · ${first.cohorts.join(", ")}` : [first.lecturer, first.co_lecturers?.length && `Co: ${first.co_lecturers.join(", ")}`, first.assistants.length && `TA: ${first.assistants.join(", ")}`].filter(Boolean).join(" · ")}
+                      {mode === "lecturer" ? `${first.lecturer === target ? "Primary" : first.co_lecturers?.includes(target) ? "Co-lecturer" : "Assistant"}: ${first.cohorts.join(", ")}` : [first.lecturer, first.co_lecturers?.length && `Co: ${first.co_lecturers.join(", ")}`, first.assistants.length && `TA: ${first.assistants.join(", ")}`].filter(Boolean).join("; ")}
                     </span>
                   </>
                 )}
@@ -215,7 +269,7 @@ function SessionInspector({
         <dl className="inspector-dl" key={s.sid} style={block.items.length > 1 ? { paddingTop: 10, borderTop: "1px solid var(--color-rule)" } : undefined}>
           {block.items.length > 1 && (
             <div>
-              <dt>Course</dt>
+              <dt>Course unit</dt>
               <dd>
                 <span className="mono">{s.code}</span> — {s.name}
               </dd>
@@ -386,6 +440,11 @@ export function TimetablePage() {
     },
     onSuccess: (d) => {
       qc.setQueryData(["schedule"], d);
+      if (d.sessions.length && d.health) {
+        qc.setQueryData([reviewKey], d.health);
+        try { sessionStorage.setItem(reviewKey, JSON.stringify(d.health)); }
+        catch { /* The query cache still retains the review during navigation. */ }
+      }
       if (d.diagnostics?.length) navigate({ to: "/diagnostics" });
       setSelectedBlock(null);
     },
@@ -465,7 +524,7 @@ export function TimetablePage() {
                 Print sheet
               </button>
               <a className="btn" href="/api/export.xlsx">
-                Download Excel
+                All cohorts (Excel)
               </a>
             </>
           )}
@@ -479,6 +538,8 @@ export function TimetablePage() {
           </button>
         </div>
       </div>
+
+      <CapacityReview />
 
       {gen.error && <p className="error">{gen.error.message}</p>}
 
@@ -494,7 +555,7 @@ export function TimetablePage() {
               Generate timetable
             </button>
             <Link to="/" className="btn">
-              Review courses &amp; data
+              Review course units &amp; data
             </Link>
             <Link to="/rules" className="btn">
               Review rules
@@ -522,7 +583,7 @@ export function TimetablePage() {
           <div className="checks-grid">
             <ul className="checks">
               <Check label="No primary lecturer, room or cohort is double-booked" problems={schedule.checks.conflicts} />
-              <Check label="Shared practicals follow the lab rule" problems={schedule.checks.split_practicals} />
+              <Check label="Split practicals follow the technical lab rule" problems={schedule.checks.split_practicals} />
               <Check label="Teaching hours, lunch and blocked rooms respected" problems={schedule.checks.rules} />
             </ul>
             <ul className="prefs">
@@ -537,11 +598,11 @@ export function TimetablePage() {
               ) : null}
               {r?.spread_pairs_total ? (
                 <li>
-                  Sessions spread across days:{" "}
+                  {r.spread_days ? `Sessions meeting the ${r.spread_days}-day preference` : "Sessions spread across days"}:{" "}
                   <span className="mono">
                     {r.spread_pairs_total - (r.spread_violations ?? 0)} / {r.spread_pairs_total}
                   </span>{" "}
-                  pairs
+                  pairs{r.spread_fallbacks ? ` (${r.spread_fallbacks} used the 2-day fallback)` : ""}
                 </li>
               ) : null}
               {r?.retaker_pairs_total ? (

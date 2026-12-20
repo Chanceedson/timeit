@@ -526,6 +526,39 @@ button.small {
 }
 
 /* Toggle switch (animates transform, never left) */
+.institution-fields {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(19rem, 2fr) minmax(10rem, 0.8fr);
+  gap: var(--space-sm);
+  min-width: 0;
+  margin-inline: 0;
+}
+.institution-fields legend { padding-inline: 4px; font-weight: 600; }
+.institution-fields label { display: grid; gap: 4px; min-width: 0; font-size: 0.875rem; }
+.institution-fields input:disabled {
+  width: 100%;
+  min-width: 0;
+  background: var(--color-rule);
+  color: var(--color-muted);
+  opacity: 1;
+  cursor: not-allowed;
+}
+@media (max-width: 800px) {
+  .institution-fields { grid-template-columns: 1fr; }
+}
+
+.time-window.row { align-items: end; flex-wrap: wrap; }
+.time-window label { display: grid; gap: 4px; font-weight: 600; }
+.time-window .muted { align-self: center; }
+.time-window button { white-space: normal; }
+fieldset.spread-days { border: 0; padding: 0; margin: var(--space-sm) 0 0; min-width: 0; }
+.spread-days legend { padding: 0; font-weight: 600; }
+.spread-days label { display: inline-flex; align-items: center; gap: 8px; margin-inline-end: 16px; min-height: 36px; cursor: pointer; }
+.spread-days input[type=radio] { width: 1rem; height: 1rem; padding: 0; margin: 0; cursor: pointer; }
+fieldset.split-practical { border: 0; margin: 0; padding: 0; min-width: 0; }
+.split-practical legend { padding: 0; font-weight: 600; }
+fieldset.split-practical label { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; margin-inline-end: 16px; min-height: 36px; cursor: pointer; }
+.data-page .split-practical input[type=radio] { width: 1rem; height: 1rem; min-height: 0; padding: 0; margin: 0; cursor: pointer; }
 .toggle {
   display: inline-flex;
   align-items: center;
@@ -1447,6 +1480,20 @@ details.colour summary::-webkit-details-marker {
   padding: var(--space-xs) 0 4px;
 }
 
+.retaker-table { container-type: inline-size; overflow: auto; max-block-size: 65vh; }
+.retaker-table table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.retaker-table :is(td, th) { text-align: start; vertical-align: top; padding: 10px; border-bottom: 1px solid var(--color-rule); overflow-wrap: anywhere; }
+.retaker-table thead { position: sticky; top: 0; z-index: 1; background: var(--color-sheet); }
+.retaker-table tbody th { position: sticky; left: 0; background: var(--color-sheet); }
+.retaker-table strong { color: var(--color-warn); white-space: nowrap; font-variant-numeric: tabular-nums; }
+@container (width < 640px) {
+  .retaker-table :is(table, tbody, tr, th, td) { display: block; }
+  .retaker-table thead { display: none; }
+  .retaker-table tbody th { top: 0; }
+  .retaker-table td::before { content: attr(data-label) ": "; font-weight: 600; }
+  .retaker-table tr + tr { margin-top: 16px; }
+}
+
 details.retclash {
   margin: var(--space-xs) 0;
   font-size: 14px;
@@ -1766,12 +1813,14 @@ button.trash:hover { background: var(--color-bad-bg); color: var(--color-bad); }
 
 /* ---- Print stylesheet for academic timetables ---- */
 @media print {
+  .cohort-downloads,
   .topbar,
   .titlebar-actions,
   .explorer-bar,
   .entity-picker,
   .tabs,
   .checks-grid,
+  .data-review,
   .banner,
   .retclash,
   .inspector-close {

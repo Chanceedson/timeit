@@ -1,2 +1,5 @@
-﻿course_code,course_name,type,hours,room_type,lecturer,assistants,cohorts,elective_group,shared_practical,required_hours,required_practical_hours,retaker_cohorts,colour,session_id
-#EXAMPLE,Electric Circuit Theory,theory,2,lecture_room,SH,,EEE-Y1; ECE-Y1,,,5,3,,,
+﻿Course Unit Code *,Course Unit Name *,Session Type *,Duration of This Session (Hours) *,Room Type *,Main Lecturer (Initials) *,Cohorts Taking This Course Unit *,Additional Lecturers (Initials),Teaching Assistants (Initials),When Can This Session Be Scheduled?,How Should Cohorts Attend the Practical?,Electives to Schedule at the Same Time,Total Hours Required Per Week,Practical Hours Required Per Week,Which Cohorts Have Students Retaking This Course Unit? (Optional),Required Technical Lab (Optional),Example Row (delete “Example” to import this row)
+ECE2101,Digital Electronics,Theory,2,Lecture Room,BRM,ECE-Y2; EEE-Y2,,,Before lunch,,,5,3,ECE-Y3; ECE-Y4,,Example
+ECE2101,Digital Electronics,Practical,3,Technical Lab,BRM,ECE-Y2; EEE-Y2,,,,"Attend separately, one cohort at a time",,5,3,,,Example
+ECE3102,Control Systems,Theory,2,Lecture Room,AK,ECE-Y3,,,14:00-17:00,,,,,,,Example
+ECE4103,Digital Signal Processing,Practical,2,Computer Lab,JM,ECE-Y4,,,After lunch,,,,,,,Example

@@ -8,17 +8,17 @@ from app.dataset import Dataset
 ROOT = Path(__file__).resolve().parent.parent / "sample"
 
 
-def write_csvs(folder: Path, tables, with_examples=False):
+def write_csvs(folder: Path, tables):
     folder.mkdir(parents=True, exist_ok=True)
-    for name, data in dataio.csv_files(tables, with_examples).items():
+    for name, data in dataio.csv_files(tables).items():
         (folder / name).write_bytes(data)
 
 
 def main():
-    # 1. blank template (headers + one commented example row per table)
+    # 1. guided templates
     t = ROOT / "template"; t.mkdir(parents=True, exist_ok=True)
     (t / "SET_data_template.xlsx").write_bytes(dataio.template_xlsx())
-    write_csvs(t / "csv", {k: [] for k in dataio.TABLES}, with_examples=True)
+    write_csvs(t / "csv", None)
 
     # 2. the full SET data, exactly as the app holds it
     ex = ROOT / "example"; ex.mkdir(parents=True, exist_ok=True)
@@ -68,7 +68,7 @@ def main():
     # 4. messy-but-valid: semicolons, BOM, lower case, "3 hrs", friendly names, comments, unknown column
     messy = (
         "\ufeff# SET Year 1 - first draft, exported from the old spreadsheet\r\n"
-        "Code;Course Title;Kind;Hrs;Room;Lecturer Initials;Assistant;Classes;Shared;Required;Required Practical;Colour;Notes\r\n"
+        "Course Unit Code *;Course Unit Name *;Session Type *;Duration of This Session (Hours) *;Room Type *;Main Lecturer (Initials) *;Teaching Assistants (Initials);Cohorts Taking This Course Unit *;Linked Practical Reference;Total Hours Required Per Week;Practical Hours Required Per Week;Timetable Colour;Notes\r\n"
         "EEE1104;Electric Circuit Theory;Lecture;1 hr;Lecture room;sh;;EEE-Y1, ECE-Y1;;5;3;A8D08D;check with HoD\r\n"
         "EEE1104;;Lecture;1 hr;Lecture room;SH;;eee-y1, ece-y1;;;;;\r\n"
         "EEE1104;;Lab;3 hrs;Technical Lab;SH;PO, OEM;EEE-Y1;CT practical;;;;EEE practical\r\n"
@@ -88,7 +88,7 @@ def main():
 
     # 5. invalid: every row has a deliberate mistake; the upload must be refused
     bad = (
-        "course_code,course_name,type,hours,room_type,lecturer,cohorts,session_id\r\n"
+        "Course Unit Code *,Course Unit Name *,Session Type *,Duration of This Session (Hours) *,Room Type *,Main Lecturer (Initials) *,Cohorts Taking This Course Unit *,Session Reference\r\n"
         "EEE1104,Electric Circuit Theory,theory,2,lecture_room,SH,EEE-Y1; ECE-Y1,\r\n"          # row 2: fine
         "EEE1104,Electric Circuit Theory,practical,abc,technical_lab,SH,EEE-Y1,\r\n"            # row 3: hours not a number
         "EMT1101,Calculus,seminar,3,lecture_room,YN,EEE-Y1,\r\n"                                # row 4: unknown type
@@ -112,16 +112,16 @@ def main():
           "or as four CSV files (`sessions.csv`, `lecturers.csv`, `rooms.csv`, `cohorts.csv`).", "",
           "## Folders", "",
           "| Folder | What it is |", "|---|---|",
-          "| `template/` | Blank starting point: `SET_data_template.xlsx` (with an Instructions sheet and dropdowns) and header-only CSVs. Each has one grey `#EXAMPLE` row that is ignored on upload. |",
+          "| `template/` | Guided workbook with Start Here, dropdowns and example rows. The CSV templates include the same examples. |",
           "| `example/` | The complete SET data (53 sessions, 37 lecturers, 6 rooms, 6 cohorts) as Excel and CSV. Uploading it reproduces the app's built-in data. |",
           "| `example_small/` | A different, small institution (Demo Polytechnic, Diploma in IT: 2 cohorts, 5 rooms, 20 sessions) to show the format is not SET-specific. It has its own rooms, so the SET room rules on the Rules page will not apply to it. |",
           "| `example_messy/` | `sessions_messy.csv`: semicolon separated, lower-case initials, `3 hrs`, `Lecture room`, comment lines, blank lines and an unknown column. It is SET Year 1 and should import cleanly (sessions only; lecturers, rooms and cohorts come from what is already in the app). |",
           "| `invalid_example/` | `sessions_with_errors.csv`: every row has a deliberate mistake. It must be refused with a row-by-row error list, and nothing is saved. |", "",
           "## How an upload works", ""]
     md += [f"- {n}" for n in dataio.NOTES]
-    for table in dataio.TABLES:
+    for table, fields in dataio.format_guide()['tables'].items():
         md += ["", f"## {table}", "", "| Column | Required | What to enter |", "|---|---|---|"]
-        md += [f"| `{c}` | {'Yes' if r else 'No'} | {h} |" for c, r, h in dataio.SPEC[table]]
+        md += [f"| {f['column']} | {'Yes' if f['required'] else 'No'} | {f['help']} |" for f in fields]
     md += ["", "## Regenerating these files", "", "```bash", "uv run python tools/make_samples.py", "```", ""]
     (ROOT / "README.md").write_text("\n".join(md), encoding="utf-8")
     print("sample/ written")

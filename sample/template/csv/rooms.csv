@@ -1,2 +1,4 @@
-﻿room_name,room_type
-#EXAMPLE,lecture_room
+﻿Room Name *,Room Type *,Example Row (delete “Example” to import this row)
+LT1,Lecture Room,Example
+ElectronicsLab,Technical Lab,Example
+ComputerLab,Computer Lab,Example

@@ -16,8 +16,14 @@ uv run fastapi run            # production-style
 
 ```bash
 cd frontend && npm install && npm run build     # rebuilds frontend/dist
+npm run watch                                   # rebuild on edits for the FastAPI page at :8000
 npm run dev                                     # Vite dev server, proxies /api to :8000
 ```
+
+When working at `http://127.0.0.1:8000`, leave `npm run watch` running in a second
+terminal in `frontend`. Local pages check for changed builds every three seconds
+and reload after editing and saving finish. A manual `npm run build` also triggers
+the refresh. Vite's own development server uses its built-in hot reload.
 
 ## Layout
 
@@ -34,16 +40,17 @@ npm run dev                                     # Vite dev server, proxies /api 
 
 ## Importing data (Excel / CSV)
 
-**Data → Import / export.** Four tables, as four sheets of one workbook or four CSV files: `Sessions`,
+**Data → Import / export.** Use the current template headings for four worksheets or CSV files: `Course Units` (`sessions.csv`),
 `Lecturers`, `Rooms`, `Cohorts`. Every table in an upload *replaces* the matching table; tables left out
 are kept; a header-only table counts as not provided. The whole upload is checked first (errors name the
 file, row and column; unknown lecturers/cohorts get "did you mean"), and nothing is saved until it is clean.
 Messy input is tolerated: title/comment rows above the header, `#` comment rows, blank rows, semicolon or
 comma CSVs with a BOM, upper/lower case, `3 hrs`, `Lecture room`, Excel numbers like `3.0`.
 
-- **Quick start:** *Load & generate* on a bundled sample (SET, or a small second institution).
+- **Quick start:** Choose *Load & generate* on the SET case study in the Samples tab.
 - **Template and examples:** the `sample/` folder (see `sample/README.md` for every column), or download
-  the blank template / your current data from the same screen.
+  the guided template / your current data from the same screen. Open **Start Here** for instructions.
+  Unchanged examples are skipped unless you clear the Example marker. Edited examples count as data.
 - **Tests:** `uv run pytest` runs the upload-to-solver pipeline tests against the files in `sample/`.
 - **Regenerate sample files:** `uv run python tools/make_samples.py`.
 
@@ -60,8 +67,8 @@ Instrumentation is one course (EEE2105 / EEE2109): 3 lecture + 3 practical = 6h 
 
 ## Retakers
 
-On the **Data** page each course card has a **Retakers** button. Turning it on picks the later-year
-cohorts of the same programme (editable chips): students from those cohorts retake the course, so its
+In **Data entry** and **Entered data**, select the current cohorts of students retaking each Course Unit.
+Later years are suggested, never selected automatically. Imported selections appear on the collapsed card. Its
 sessions should not overlap those cohorts' own classes. It is a *preference* (Rules page: on/off and
 importance), so it bends rather than blocks. The Timetable page reports how many possible clashes were
 avoided and lists any that remain. A few flagged courses solve in about a second; flagging many courses
@@ -81,9 +88,10 @@ solver's arbitrary choice and can change between runs. The same table is exporte
 Each course has one colour, shared by every session and cohort, taken from the original
 published SET timetables (read directly from the PDF's fills, e.g. CPE1105 `#ffff00`,
 EEE1104 `#a8d08d`, Year 3 electives grey, Year 4 electives peach). Change it from the
-**Colour** button on a course card (original palette + custom). Courses added without a
-colour get the first palette colour not already used in their cohort. The Excel export
-uses the same colours.
+**Colour** button on a Course Unit card. On import or load, uncoloured units get a palette
+colour that minimises repeats within their cohorts, then across the workbook. Elective
+options share one colour. Re-imports without colours keep saved choices by Course Unit
+code. Entered data, timetables, Excel and PDF use these same colours.
 
 ## Known limits
 

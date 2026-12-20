@@ -1,29 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsMutating } from "@tanstack/react-query";
 import { clearEntryDrafts, GenerateButton, queueSave, usePending } from "./Autosave";
 import { DeleteResource } from "./DeleteResource";
 import { useDismissOutside } from "./Controls";
 import type { Rules } from "./api";
 import { TeachingTeam } from "./TeachingTeam";
-import { groupError, SessionGroups } from "./SessionGroups";
+import { commonWindow, TimeWindow, timeWindowError } from "./TimeWindow";
+import { canSplit, groupError, SessionGroups, SplitPractical, LabAssignment } from "./SessionGroups";
 import { WeeklyHours, cohortHours, compareHours, requirementErrors } from "./WeeklyHours";
 import { CourseEntry } from "./CourseEntry";
+import { RetakerCohorts } from "./RetakerCohorts";
 import { EntryForm, type Edit, type Resource } from "./EntryForm";
 import { ImportTab } from "./ImportTab";
-import { api, ORIGINAL_PALETTE, ROOM_TYPES, type Dataset, type Health, type RoomType, type SessionSpec } from "./api";
+import { api, ORIGINAL_PALETTE, ROOM_TYPES, type Dataset, type RoomType, type SessionSpec } from "./api";
 
 type Tab = "sessions" | Resource;
 type View = "entry" | "records" | "import" | "samples";
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 
 /** First original-palette colour not already used by a course in the same cohorts. */
 function suggestColor(d: Dataset, cohorts: string[]): string {
@@ -31,19 +24,43 @@ function suggestColor(d: Dataset, cohorts: string[]): string {
   return ORIGINAL_PALETTE.find((c) => !used.has(c)) ?? ORIGINAL_PALETTE[0];
 }
 
-/** Cohorts of the same programme in later years: the usual source of retakers. */
-function suggestRetakers(courseCohorts: string[], all: string[]): string[] {
-  const parse = (c: string) => { const m = /^(.*)-Y(\d+)$/.exec(c); return m ? { prog: m[1], year: Number(m[2]) } : null; };
-  const minYear = new Map<string, number>();
-  for (const c of courseCohorts) {
-    const p = parse(c);
-    if (p) minYear.set(p.prog, Math.min(minYear.get(p.prog) ?? 99, p.year));
+// A Course Unit can connect separate elective groups for lectures and practicals.
+function syncElectiveColours(previous: SessionSpec[], sessions: SessionSpec[]) {
+  const before = new Map(previous.map(s => [s.id, s]));
+  const groups = new Map<string, SessionSpec[]>();
+  const byCode = new Map<string, SessionSpec[]>();
+  for (const s of sessions) {
+    if (!byCode.has(s.code)) byCode.set(s.code, []);
+    byCode.get(s.code)!.push(s);
+    if (!s.elective_group || !s.cohorts.length) continue;
+    const key = JSON.stringify([s.elective_group, [...s.cohorts].sort()]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(s);
   }
-  const later = all.filter((c) => {
-    const p = parse(c);
-    return !courseCohorts.includes(c) && p && minYear.has(p.prog) && p.year > (minYear.get(p.prog) as number);
-  });
-  return later.length ? later : all.filter((c) => !courseCohorts.includes(c));
+  const links = new Map<string, Set<string>>();
+  for (const group of groups.values()) {
+    const first = group[0].code;
+    for (const { code } of group) {
+      if (!links.has(code)) links.set(code, new Set());
+      links.get(first)!.add(code);
+      links.get(code)!.add(first);
+    }
+  }
+  const seen = new Set<string>();
+  for (const code of links.keys()) {
+    if (seen.has(code)) continue;
+    const codes = new Set([code]);
+    for (const member of codes) {
+      seen.add(member);
+      links.get(member)?.forEach(other => codes.add(other));
+    }
+    const rows = [...codes].flatMap(c => byCode.get(c)!);
+    // An explicit selection wins. A new option inherits the existing group's colour.
+    const chosen = rows.find(s => s.color && before.has(s.id) && before.get(s.id)?.color !== s.color)
+      ?? rows.find(s => s.color && s.elective_group && before.get(s.id)?.elective_group === s.elective_group)
+      ?? rows.find(s => s.color);
+    if (chosen) for (const row of rows) row.color = chosen.color;
+  }
 }
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -52,8 +69,8 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 function localProblems(d: Dataset): string[] {
   const p: string[] = [];
   for (const s of d.sessions) {
-    if (!/^[A-Za-z0-9]{2,12}$/.test(s.code)) p.push(`Course code "${s.code}" must be 2–12 letters or digits, with no spaces`);
-    if (!s.name.trim()) p.push(`Course ${s.code} needs a name`);
+    if (!/^[A-Za-z0-9]{2,12}$/.test(s.code)) p.push(`Course unit code "${s.code}" must be 2–12 letters or digits, with no spaces`);
+    if (!s.name.trim()) p.push(`Course unit ${s.code} needs a name`);
     if (s.cohorts.length === 0) p.push(`${s.code} ${s.name}: pick at least one cohort`);
   }
   for (const l of d.lecturers) {
@@ -85,38 +102,9 @@ function Seg<T extends string>(props: { value: T; options: { id: T; label: strin
   );
 }
 
-function barClass(pct: number) {
-  return pct > 100 ? "bad" : pct >= 90 ? "warn" : "ok";
-}
-
-function Capacity({ health, stale }: { health?: Health; stale: boolean }) {
-  if (!health) return <section className="card cap"><p className="muted">{stale ? "Fix the highlighted problem to see capacity." : "Checking capacity…"}</p></section>;
-  const busiest = health.lecturers[0];
-  return (
-    <section className="cap">
-      <header>
-        <span className="muted small">{health.week_hours}h teaching week</span>
-      </header>
-      <div className="bars">
-        {health.room_types.map((r) => (
-          <div key={r.type} className="bar">
-            <div className="barlabel">
-              <span>{r.label} <span className="muted">({r.rooms})</span></span>
-              <span className={`pct ${barClass(r.pct)}`}>{r.demand}h of {r.capacity}h ({r.pct}%)</span>
-            </div>
-            <div className="track2"><div className={`fill ${barClass(r.pct)}`} style={{ width: `${Math.min(r.pct, 100)}%` }} /></div>
-          </div>
-        ))}
-      </div>
-      {busiest && <p className="muted small">Busiest lecturer: {busiest.name} ({busiest.id}), {busiest.demand}h a week.</p>}
-      {health.problems.map((p) => <p key={p} className="error">{p}</p>)}
-      {health.warnings.map((p) => <p key={p} className="note">{p}</p>)}
-    </section>
-  );
-}
-
 // ---------------------------------------------------------------- sessions
 function SessionRow(props: {
+  rules?: Rules;
   s: SessionSpec;
   draft: Dataset;
   edit: Edit;
@@ -124,10 +112,20 @@ function SessionRow(props: {
 }) {
   const { s, draft, edit } = props;
   const { cohorts } = draft;
+  const linked = s.shared_with ? draft.sessions.filter(row => row.shared_with === s.shared_with) : [];
+  const partner = linked.length === 2 && linked[0] === s ? linked[1] : null;
+  // Older split practicals were saved as two rows. Only combine matching bookings.
+  const compatible = partner && s.kind === 'practical' && s.room_type === 'technical_lab' &&
+    !groupError(s, draft.sessions) && s.cohorts.length && partner.cohorts.length &&
+    (Object.keys(s) as (keyof SessionSpec)[]).every(key => key === 'id' || key === 'cohorts' ||
+      JSON.stringify(s[key]) === JSON.stringify(partner[key]));
   const upd = (fn: (x: SessionSpec) => void) =>
     edit((d) => {
       const x = d.sessions.find((y) => y.id === s.id);
-      if (x) fn(x);
+      if (!x) return;
+      fn(x);
+      if (x.room_type !== 'technical_lab') x.required_lab = null;
+      if (!canSplit(x)) x.split_by_cohort = false;
     });
 
   return (
@@ -150,17 +148,47 @@ function SessionRow(props: {
         </select>
       </div>
       <div className="f full">
-        <label>Cohorts attending {s.kind === "practical" && s.cohorts.length > 1 && "(shared practical, one room)"}</label>
+        <label>Cohorts attending {s.kind === "practical" && s.cohorts.length > 1 && (s.split_by_cohort ? "(separately)" : "(together)")}</label>
         <div className="chips" role="group" aria-label="Cohorts attending" aria-invalid={!s.cohorts.length} tabIndex={-1}>
           {cohorts.map((c) => (
             <button key={c} type="button" aria-pressed={s.cohorts.includes(c)} className={s.cohorts.includes(c) ? "chip on" : "chip"}
-                    onClick={() => upd((x) => (x.cohorts = x.cohorts.includes(c) ? x.cohorts.filter((y) => y !== c) : [...x.cohorts, c]))}>
+                    onClick={() => edit(d => {
+                      const x = d.sessions.find(row => row.id === s.id)!;
+                      if (x.cohorts.includes(c)) x.cohorts = x.cohorts.filter(other => other !== c);
+                      else {
+                        x.cohorts.push(c);
+                        for (const row of d.sessions) if (row.code === x.code) row.retaker_cohorts = row.retaker_cohorts.filter(other => other !== c);
+                      }
+                      if (!canSplit(x)) x.split_by_cohort = false;
+                    })}>
               {c}
             </button>
           ))}
         </div>
       </div>
       {!s.cohorts.length && <span className="field-error full">Select at least one cohort.</span>}
+      {s.room_type === 'technical_lab' && <LabAssignment rooms={draft.rooms} value={s.required_lab} change={lab => edit(d => {
+        for (const row of d.sessions) {
+          if (row.id === s.id || (s.shared_with && row.shared_with === s.shared_with)) row.required_lab = lab;
+        }
+      })} />}
+      <TimeWindow row={s} rules={props.rules} rows={draft.sessions.filter(row => row.code === s.code)} change={(value, all) =>
+        edit(d => d.sessions.forEach(row => {
+          if (all ? row.code === s.code : row.id === s.id) row.time_window = value;
+        }))} />
+      <SplitPractical row={s} change={value => upd(x => { x.split_by_cohort = value; })} />
+      {partner && <div className="row full">
+        {compatible ? <>
+          <button type="button" onClick={() => edit(d => {
+            const first = d.sessions.find(row => row.id === s.id)!;
+            first.cohorts.push(...partner.cohorts);
+            first.shared_with = null;
+            first.split_by_cohort = false;
+            d.sessions = d.sessions.filter(row => row.id !== partner.id);
+          })}>Share one lab session</button>
+          <span className="small muted">Combine {[...s.cohorts, ...partner.cohorts].join(', ')} into one {s.hours} h practical.</span>
+        </> : <span className="small muted">To share one lab session, match the linked bookings’ hours, staff and other settings first.</span>}
+      </div>}
       <TeachingTeam draft={draft} team={s} edit={edit} sessionId={s.id} change={team => upd(x => Object.assign(x, team))} />
       <SessionGroups row={s} change={values => upd(x => Object.assign(x, values))} error={groupError(s, draft.sessions)} />
       <button type="button" className="ghost danger del" onClick={() => {
@@ -181,7 +209,7 @@ function CourseIdentity({ code, name, duplicate, change }: {
   const nameError = touched.name && !name.trim();
   return <>
     <div className="identity-field">
-      <input className="code" autoComplete="off" value={collision || code} aria-label="Course code" maxLength={12}
+      <input className="code" autoComplete="off" value={collision || code} aria-label="Course unit code" maxLength={12}
         aria-invalid={!!codeError} onBlur={() => setTouched(t => ({ ...t, code: true }))}
         onChange={e => {
           const next = e.target.value.trim();
@@ -192,15 +220,16 @@ function CourseIdentity({ code, name, duplicate, change }: {
       {codeError && <span role="alert" className="field-error">{codeError}</span>}
     </div>
     <div className="identity-field grow">
-      <input autoComplete="off" value={name} aria-label="Course name" maxLength={90}
+      <input autoComplete="off" value={name} aria-label="Course unit name" maxLength={90}
         aria-invalid={nameError} onBlur={() => setTouched(t => ({ ...t, name: true }))}
         onChange={e => change({ name: e.target.value })} />
-      {nameError && <span role="alert" className="field-error">Enter a course name.</span>}
+      {nameError && <span role="alert" className="field-error">Enter a course unit name.</span>}
     </div>
   </>;
 }
 
-function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; retakersOn: boolean }) {
+function SessionsTab({ draft, edit, rules, openLabs }: { draft: Dataset; edit: Edit; rules?: Rules; openLabs: boolean }) {
+  const retakersOn = rules?.retakers.enabled ?? true;
   useDismissOutside("details.colour[open]", (panel, escape) => {
     panel.removeAttribute("open");
     if (escape) panel.querySelector("summary")?.focus();
@@ -208,7 +237,9 @@ function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; 
   const [search, setSearch] = useState("");
   const [cohort, setCohort] = useState("");
   // Session IDs survive course renames; tracking the whole group also handles deleting its first row.
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [labsOnly, setLabsOnly] = useState(openLabs);
+  const labSessions = draft.sessions.filter(s => s.room_type === 'technical_lab');
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(openLabs ? labSessions.map(s => s.id) : []));
   const isOpen = (group: { sessions: SessionSpec[] }) => group.sessions.some(s => expanded.has(s.id));
   function setOpen(sessions: SessionSpec[], open: boolean) {
     setExpanded(previous => {
@@ -232,6 +263,7 @@ function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; 
   const visible = groups.filter(
     (g) =>
       // Keep the editor visible while replacing the last selected cohort.
+      (!labsOnly || g.sessions.some(s => s.room_type === 'technical_lab')) &&
       (!cohort || g.sessions.some((s) => !s.cohorts.length || s.cohorts.includes(cohort))) &&
       (!q || g.code.toLowerCase().includes(q) || g.name.toLowerCase().includes(q) || g.sessions.some((s) => [s.lecturer, ...s.co_lecturers ?? [], ...s.assistants].some(id => id.toLowerCase().includes(q)))),
   );
@@ -246,12 +278,21 @@ function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; 
     <>
 
       <div className="row toolbar">
-        <input className="grow" type="search" aria-label="Search courses" placeholder="Search course, code or lecturer…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input className="grow" type="search" aria-label="Search course units" placeholder="Search course unit, code or lecturer…" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select aria-label="Filter by cohort" value={cohort} onChange={(e) => setCohort(e.target.value)}>
           <option value="">All cohorts</option>
           {draft.cohorts.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <div className="course-bulk">
+          {(labSessions.length > 0 || labsOnly) && <button type="button" className={labsOnly ? 'chip on' : 'chip'} aria-pressed={labsOnly}
+            onClick={() => {
+              if (!labsOnly) {
+                setSearch('');
+                setCohort('');
+                setOpen(labSessions, true);
+              }
+              setLabsOnly(!labsOnly);
+            }}>Technical labs ({labSessions.length})</button>}
           <button type="button" className="ghost small" disabled={visible.every(isOpen)}
             onClick={() => setOpen(visible.flatMap(g => g.sessions), true)}>Expand all</button>
           <button type="button" className="ghost small" disabled={!visible.some(isOpen)}
@@ -261,8 +302,8 @@ function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; 
 
       {groups.length > 0 && visible.length === 0 && (
         <div className="row">
-          <p className="muted">No courses match your filters.</p>
-          <button type="button" onClick={() => { setSearch(""); setCohort(""); }}>Clear filters</button>
+          <p className="muted">No course units match your filters.</p>
+          <button type="button" onClick={() => { setSearch(""); setCohort(""); setLabsOnly(false); }}>Clear filters</button>
         </div>
       )}
 
@@ -273,14 +314,12 @@ function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; 
         const reqPrac = g.sessions.find((s) => s.required_practical_hours != null)?.required_practical_hours ?? null;
         const errors = requirementErrors(req, reqPrac);
         const issue = errors.total || errors.practical || perCohort.some(row => compareHours(row, req, reqPrac).length) ||
-          g.sessions.some(s => !s.cohorts.length || groupError(s, draft.sessions));
+          g.sessions.some(s => !s.cohorts.length || groupError(s, draft.sessions) || timeWindowError(s, rules));
         const setReq = (a: number | null, b: number | null) =>
           edit((d) => d.sessions.forEach((s) => { if (ids.has(s.id)) { s.required_hours = a; s.required_practical_hours = b; } }));
         const groupColor = g.sessions.find((s) => s.color)?.color ?? "#d9d9d9";
-        const retakerList = g.sessions[0].retaker_cohorts;
-        const hasRetakers = g.sessions.some((s) => s.retaker_cohorts.length > 0);
-        const ownCohorts = new Set(g.sessions.flatMap((s) => s.cohorts));
-        const eligible = draft.cohorts.filter((c) => !ownCohorts.has(c));
+        const retakerList = [...new Set(g.sessions.flatMap(s => s.retaker_cohorts))];
+        const retakerId = `retakers-${g.key}`;
         const setRetakers = (list: string[]) =>
           edit((d) => d.sessions.forEach((s) => { if (ids.has(s.id)) s.retaker_cohorts = list.filter((c) => !s.cohorts.includes(c)); }));
         const setColor = (c: string) => edit((d) => d.sessions.forEach((s) => { if (ids.has(s.id)) s.color = c; }));
@@ -300,38 +339,29 @@ function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; 
                   <input type="color" value={groupColor} aria-label="Custom colour" onChange={(e) => setColor(e.target.value)} />
                 </div>
               </details>
-              <button type="button" className={hasRetakers ? "chip on" : "chip"} aria-pressed={hasRetakers}
-                      title="Students from later years retake this course. Try to avoid clashes with their classes."
-                      onClick={() => setRetakers(hasRetakers ? [] : suggestRetakers([...ownCohorts], draft.cohorts))}>
-                {hasRetakers ? "Retakers ✓" : "Retakers"}
+              <button type="button" className={retakerList.length ? 'chip on' : 'chip'} aria-controls={retakerId}
+                      style={{whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: '100%'}}
+                      onClick={() => {
+                        setOpen(g.sessions, true);
+                        requestAnimationFrame(() => document.getElementById(retakerId)?.focus());
+                      }}>
+                {retakerList.length ? `Retakers: ${retakerList.join(', ')}` : 'Add retaker cohorts'}
               </button>
               <span className="muted small">{g.sessions.length} session{g.sessions.length === 1 ? "" : "s"}</span>
-              <span className="course-issue small" hidden={!issue}>Check course</span>
+              <span className="course-issue small" hidden={!issue}>Check course unit</span>
             </header>
 
             <details className="course-panel" open={isOpen(g)} onToggle={e => {
               if (e.target === e.currentTarget) setOpen(g.sessions, e.currentTarget.open);
             }}>
-            <summary aria-label={`Course details for ${g.code} ${g.name}`} title="Show or hide course details" />
+            <summary aria-label={`Course unit details for ${g.code} ${g.name}`} title="Show or hide course unit details" />
             <WeeklyHours rows={perCohort} total={req} practical={reqPrac} change={setReq} />
 
-            {hasRetakers && (
-              <div className="retrow">
-                <span className="muted small">Students from these cohorts retake this course, so avoid clashing with their classes:</span>
-                <div className="chips">
-                  {eligible.map((c) => (
-                    <button key={c} type="button" className={retakerList.includes(c) ? "chip on" : "chip"}
-                            onClick={() => setRetakers(retakerList.includes(c) ? retakerList.filter((x) => x !== c) : [...retakerList, c])}>
-                      {c}
-                    </button>
-                  ))}
-                </div>
-                {!retakersOn && <p className="note">The retaker preference is switched off on the Rules page, so this is ignored until you turn it on.</p>}
-              </div>
-            )}
+            <RetakerCohorts id={retakerId} cohorts={draft.cohorts} attending={g.sessions.flatMap(s => s.cohorts)}
+              selected={retakerList} change={setRetakers} enabled={retakersOn} />
 
             {g.sessions.map((s) => (
-              <SessionRow key={s.id} s={s} draft={draft} edit={edit}
+              <SessionRow key={s.id} s={s} rules={rules} draft={draft} edit={edit}
                           onDelete={() => edit(d => {
                             d.sessions = d.sessions.filter(x => x.id !== s.id);
                             if (s.shared_with) d.sessions.forEach(x => { if (x.shared_with === s.shared_with) x.shared_with = null; });
@@ -341,7 +371,7 @@ function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; 
             <div className="row">
               <button type="button" className="ghost" onClick={() => {
                 const first = g.sessions[0];
-                edit((d) => { d.sessions.push({ ...blank(first.code, first.name, [...first.cohorts], first.color ?? suggestColor(d, first.cohorts)), lecturer: first.lecturer, room_type: first.room_type, required_hours: req, required_practical_hours: reqPrac }); }, "Session added");
+                edit((d) => { d.sessions.push({ ...blank(first.code, first.name, [...first.cohorts], first.color ?? suggestColor(d, first.cohorts)), lecturer: first.lecturer, room_type: first.room_type, retaker_cohorts: [...retakerList], required_hours: req, required_practical_hours: reqPrac, time_window: commonWindow(g.sessions) }); }, "Session added");
               }}>+ Add session</button>
               <span className="grow" />
               <button type="button" className="ghost danger" onClick={() => {
@@ -351,7 +381,7 @@ function SessionsTab({ draft, edit, retakersOn }: { draft: Dataset; edit: Edit; 
                   d.sessions = d.sessions.filter(s => !ids.has(s.id));
                   d.sessions.forEach(s => { if (pairs.has(s.shared_with)) s.shared_with = null; });
                 });
-              }}>Remove course</button>
+              }}>Remove course unit</button>
             </div>
             </details>
           </section>
@@ -398,20 +428,57 @@ function LecturersTab({ draft, edit }: { draft: Dataset; edit: Edit }) {
   );
 }
 
+function RoomName({ name, rooms, rename }: { name: string; rooms: Dataset["rooms"]; rename: (value: string) => void }) {
+  // Keep incomplete or duplicate names local so blocks never move to another room while typing.
+  const [input, setInput] = useState<string | null>(null);
+  const value = input ?? name;
+  const error = !/^[A-Za-z0-9_-]{1,30}$/.test(value) ? "Use 1–30 letters, digits, hyphens or underscores."
+    : rooms.some(r => r.name !== name && r.name.toLowerCase() === value.toLowerCase()) ? "Room name already in use." : "";
+  function commit() {
+    if (!error && value !== name) rename(value);
+    setInput(null);
+  }
+  return <div className="identity-field">
+    <input autoComplete="off" aria-label="Room name" value={value} aria-invalid={!!error}
+      onChange={e => setInput(e.target.value.trim())} onBlur={commit}
+      onKeyDown={e => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") setInput(null);
+      }} />
+    {error && <span className="field-error" role="alert">{error}</span>}
+  </div>;
+}
+
 function RoomsTab({ draft, edit, rules }: { draft: Dataset; edit: Edit; rules?: Rules }) {
-  const blockedRooms = rules?.unavailability.map(u => u.room) ?? [];
+  const qc = useQueryClient();
+  function renameRoom(index: number, name: string) {
+    const previous = draft.rooms[index].name;
+    edit(d => {
+      d.rooms[index].name = name;
+      for (const s of d.sessions) if (s.required_lab === previous) s.required_lab = name;
+    });
+    if (rules?.unavailability.some(block => block.room === previous)) {
+      queueSave(qc, "rules", { ...rules, unavailability: rules.unavailability.map(block =>
+        block.room === previous ? { ...block, room: name } : block) });
+    }
+  }
   return (
     <section className="card">
       <p className="hint">
-        Sessions ask for a <b>type</b> of room, and the solver picks a free one of that type.
+        Choose <b>Technical lab</b> in a Course Unit session to assign a specific lab or let the scheduler choose.
         Rooms blocked at certain times (used by another school) are set on the Rules page.
       </p>
       <div className="table">
         <div className="trow th rooms"><span>Room name</span><span>Type</span><span>Actions</span></div>
         {draft.rooms.map((r, i) => (
           <div className="trow rooms" key={i}>
-            <input autoComplete="off" aria-label="Room name" disabled={blockedRooms.includes(r.name)} title={blockedRooms.includes(r.name) ? "Remove the room block in Rules before renaming" : undefined} value={r.name} onChange={(e) => edit((d) => (d.rooms[i].name = e.target.value.trim()))} />
-            <select value={r.type} onChange={(e) => edit((d) => (d.rooms[i].type = e.target.value as RoomType))}>
+            <RoomName name={r.name} rooms={draft.rooms} rename={name => renameRoom(i, name)} />
+            <select value={r.type} onChange={(e) => edit(d => {
+              d.rooms[i].type = e.target.value as RoomType;
+              if (d.rooms[i].type !== 'technical_lab') {
+                for (const s of d.sessions) if (s.required_lab === r.name) s.required_lab = null;
+              }
+            })}>
               {ROOM_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
             <DeleteResource section="rooms" index={i} draft={draft} edit={edit} rules={rules} />
@@ -458,6 +525,7 @@ export function DataPage() {
   const [tab, setTab] = useState<Tab>(hash === "add-room" ? "rooms" : "sessions");
   const [view, setView] = useState<View>(hash.startsWith("session-") || hash.startsWith("course:") || hash === "courses" ? "records" : "entry");
   const [revision, setRevision] = useState(0);
+  const [openLabs, setOpenLabs] = useState(false);
   useEffect(() => {
     if (!draft || !hash) return;
     const target = document.getElementById(hash) ?? document.getElementById(decodeURIComponent(hash));
@@ -468,15 +536,7 @@ export function DataPage() {
     target?.scrollIntoView({ block: "center" });
   }, [!!draft, hash]);
 
-  const debounced = useDebounced(draft, 450);
   const problems = useMemo(() => (draft ? localProblems(draft) : []), [draft]);
-  const healthQ = useQuery({
-    queryKey: ["health", JSON.stringify(debounced)],
-    queryFn: () => api.health(debounced!),
-    enabled: !!debounced && problems.length === 0 && !debounced.sessions.some(s => groupError(s, debounced.sessions)),
-    placeholderData: keepPreviousData,
-    staleTime: Infinity,
-  });
 
   if (!draft) return dsQ.isError
     ? <p role="alert">Couldn’t load timetable data. <button onClick={() => dsQ.refetch()}>Try again</button></p>
@@ -485,11 +545,12 @@ export function DataPage() {
   const edit: Edit = (fn, message) => {
     const next = structuredClone(draft);
     fn(next);
+    syncElectiveColours(draft.sessions, next.sessions);
     queueSave(qc, "dataset", next, message);
   };
   const blocked = problems.length > 0;
   const sections = [
-    { id: "sessions", label: "Courses", count: new Set(draft.sessions.map(s => s.code)).size },
+    { id: "sessions", label: "Course Units", count: new Set(draft.sessions.map(s => s.code)).size },
     { id: "cohorts", label: "Cohorts", count: draft.cohorts.length },
     { id: "lecturers", label: "Lecturers", count: draft.lecturers.length },
     { id: "rooms", label: "Rooms", count: draft.rooms.length },
@@ -501,11 +562,12 @@ export function DataPage() {
     { id: "import", label: "Import / export" },
   ] as const;
   const replaceDraft = () => {
+    setOpenLabs(false);
     clearEntryDrafts();
     setRevision(n => n + 1);
   };
   const startNew = () => {
-    if (!window.confirm("Start a new timetable? This clears saved courses, cohorts, lecturers, rooms and room blocks. Export your current data first if you need a copy.")) return;
+    if (!window.confirm("Start a new timetable? This clears saved course units, cohorts, lecturers, rooms and room blocks. Export your current data first if you need a copy.")) return;
     const rules = pending.rules ?? rulesQ.data;
     if (rules?.unavailability.length) queueSave(qc, "rules", { ...rules, unavailability: [] });
     queueSave(qc, "dataset", { lecturers: [], rooms: [], cohorts: [], sessions: [] });
@@ -529,9 +591,23 @@ export function DataPage() {
         {views.map(v => (
           <button type="button" key={v.id} className={`${v.id}-view${view === v.id ? " on" : ""}`}
             aria-current={view === v.id ? "page" : undefined} disabled={busy}
-            onClick={() => { setView(v.id); }}>{v.label}</button>
+             onClick={() => { setOpenLabs(false); setView(v.id); }}>{v.label}</button>
         ))}
       </nav>
+      {view === "entry" && (
+        <fieldset className="card institution-fields" disabled>
+          <legend>Institution details</legend>
+          <label>University
+            <input name="university" defaultValue="Soroti University" />
+          </label>
+          <label>School name
+            <input name="school" defaultValue="School of Engineering and Technology" />
+          </label>
+          <label>School abbreviation
+            <input name="school-abbreviation" defaultValue="SET" />
+          </label>
+        </fieldset>
+      )}
       {manual && (
         <div className="row section-switch">
           <nav className="seg" aria-label="Data categories">
@@ -550,7 +626,7 @@ export function DataPage() {
       <fieldset className="data-editor" key={revision} disabled={busy} hidden={view !== "entry"}>
         <legend className="data-editor-legend">Add timetable data</legend>
         <div id="add-course" hidden={tab !== "sessions"}>
-          <CourseEntry draft={draft} edit={edit} />
+          <CourseEntry draft={draft} edit={edit} rules={pending.rules ?? rulesQ.data} />
         </div>
         {(["cohorts", "lecturers", "rooms"] as const).map(section => (
           <section key={section} id={section === "rooms" ? "add-room" : undefined} hidden={tab !== section} className="card">
@@ -568,7 +644,7 @@ export function DataPage() {
             </div>
           ) : (
             <>
-              {tab === "sessions" && <SessionsTab draft={draft} edit={edit} retakersOn={rulesQ.data?.retakers.enabled ?? true} />}
+              {tab === "sessions" && <SessionsTab draft={draft} edit={edit} rules={pending.rules ?? rulesQ.data} openLabs={openLabs} />}
               {tab === "lecturers" && <LecturersTab draft={draft} edit={edit} />}
               {tab === "rooms" && <RoomsTab draft={draft} edit={edit} rules={pending.rules ?? rulesQ.data} />}
               {tab === "cohorts" && <CohortsTab draft={draft} edit={edit} />}
@@ -576,19 +652,13 @@ export function DataPage() {
           )}
         </fieldset>
       )}
-      {!manual && <ImportTab key={view} samplesOnly={view === "samples"} onChanged={replaceDraft} />}
-      {manual && (
-        <>
-          {blocked && tab !== "sessions" && <div role="alert" className="error">{problems.map(p => <div key={p}>{p}</div>)}</div>}
-
-          {view === "records" && <details className="card data-review">
-            <summary>Review capacity and teaching hours{!blocked && !!healthQ.data?.problems.length && " (issues found)"}</summary>
-            {healthQ.isError ? <p role="alert" className="error">{healthQ.error.message}</p>
-              : <Capacity health={blocked ? undefined : healthQ.data} stale={blocked} />}
-          </details>}
-
-        </>
-      )}
+      {!manual && <ImportTab key={view} samplesOnly={view === "samples"} onChanged={replaceDraft}
+        reviewLabs={draft.sessions.some(s => s.room_type === 'technical_lab') ? () => {
+          setOpenLabs(true);
+          setTab('sessions');
+          setView('records');
+        } : undefined} />}
+      {manual && blocked && tab !== "sessions" && <div role="alert" className="error">{problems.map(p => <div key={p}>{p}</div>)}</div>}
     </div>
   );
 }

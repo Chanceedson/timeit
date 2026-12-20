@@ -191,30 +191,18 @@ export function RulesPage() {
         </button>
       </Card>
 
-      <Card
-        id="pairs" title="Linked separate practicals"
-        kind="hard"
-        hint="Linked sessions use one lab on opposite sides of lunch or on consecutive days. Cohorts attending together use one session."
-      >
-        <Toggle
-          checked={draft.split_practicals.enabled}
-          onChange={(b) => edit((d) => (d.split_practicals.enabled = b))}
-          label="Apply this rule"
-        />
-      </Card>
-
       <h4 className="group">Preferences</h4>
 
-      <Card title="Maths in the morning" kind="pref" hint="Courses whose code starts with these letters should sit inside this window.">
+      <Card title="Maths in the morning" kind="pref" hint="Course units whose code starts with these letters should sit inside this window.">
         <div className="row">
           <Toggle checked={draft.math_window.enabled} onChange={(b) => edit((d) => (d.math_window.enabled = b))} label="Use this preference" />
         </div>
         {draft.math_window.enabled && (
           <>
             <div className="row">
-              Course codes starting with
+              Course unit codes starting with
               <input
-                className="short" autoComplete="off" aria-label="Course code prefixes"
+                className="short" autoComplete="off" aria-label="Course unit code prefixes"
                 value={prefixes ?? draft.math_window.tag_prefixes.join(", ")}
                 onBlur={() => setPrefixes(null)}
                 onChange={e => {
@@ -234,14 +222,22 @@ export function RulesPage() {
         )}
       </Card>
 
-      <Card title="Spread a course over several days" kind="pref" hint="Avoid putting all of a course's sessions on one day. This evens out lecturers' loads.">
+      <Card title="Spread a course unit over several days" kind="pref" hint="Choose when the same cohort should meet next. If a 3-day spread won’t fit, the solver prefers 2 consecutive days. All sessions stay within Monday to Friday.">
         <div className="row">
           <Toggle checked={draft.spread.enabled} onChange={(b) => edit((d) => (d.spread.enabled = b))} label="Use this preference" />
           {draft.spread.enabled && <Importance value={draft.spread.weight} onChange={(w) => edit((d) => (d.spread.weight = w))} />}
         </div>
+        {draft.spread.enabled && <fieldset className="spread-days">
+          <legend>Preferred spacing</legend>
+          {([2, 3] as const).map(days => <label key={days}>
+            <input type="radio" name="spread-days" value={days} checked={draft.spread.days === days}
+              onChange={() => edit(d => { d.spread.days = days; })} />
+            {days} days
+          </label>)}
+        </fieldset>}
       </Card>
 
-      <Card title="Retakers" kind="pref" hint="Courses marked 'Retakers' on the Data page should not clash with the classes of the cohorts their retakers come from, so those students can attend both.">
+      <Card title="Retakers" kind="pref" hint="Course units marked 'Retakers' on the Data page should not clash with the classes of the cohorts their retakers come from, so those students can attend both.">
         <div className="row">
           <Toggle checked={draft.retakers.enabled} onChange={(b) => edit((d) => (d.retakers.enabled = b))} label="Use this preference" />
           {draft.retakers.enabled && <Importance value={draft.retakers.weight} onChange={(w) => edit((d) => (d.retakers.weight = w))} />}

@@ -39,7 +39,7 @@ function ConfirmDeletion({ section, index, draft, edit, rules, label, close }: P
   const ids = new Set(removed.map(s => s.id));
   const pairs = new Set(removed.map(s => s.shared_with).filter(Boolean));
   const updated = draft.sessions.filter(s => !ids.has(s.id) && (
-    pairs.has(s.shared_with) ||
+    pairs.has(s.shared_with) || (room && s.required_lab === room.name) ||
     (lecturer && (s.co_lecturers?.includes(lecturer.id) || s.assistants.includes(lecturer.id))) ||
     (cohort !== undefined && s.retaker_cohorts.includes(cohort))
   ));
@@ -49,6 +49,7 @@ function ConfirmDeletion({ section, index, draft, edit, rules, label, close }: P
       d[section].splice(index, 1);
       d.sessions = d.sessions.filter(s => !ids.has(s.id));
       for (const s of d.sessions) {
+        if (room && s.required_lab === room.name) s.required_lab = null;
         if (pairs.has(s.shared_with)) s.shared_with = null;
         if (lecturer) {
           s.co_lecturers = s.co_lecturers?.filter(id => id !== lecturer.id);
@@ -64,7 +65,7 @@ function ConfirmDeletion({ section, index, draft, edit, rules, label, close }: P
   }
 
   const list = (sessions: SessionSpec[]) => <ul>{sessions.map(s =>
-    <li key={s.id}><b>{s.code}</b> {s.name} · {s.kind} · {s.hours} h · {s.cohorts.join(", ")}</li>
+    <li key={s.id}><b>{s.code}</b> {s.name} ({s.kind}, {s.hours} h) for {s.cohorts.join(", ")}</li>
   )}</ul>;
   return <dialog className="related-entry delete-resource" aria-labelledby="delete-title"
     ref={el => { if (el && !el.open) el.showModal(); }} onClick={dismissBackdrop} onClose={close}>
@@ -80,7 +81,7 @@ function ConfirmDeletion({ section, index, draft, edit, rules, label, close }: P
       </> : <p>No sessions will be deleted.</p>}
       {updated.length > 0 && <>
         <strong>Sessions kept with changes</strong>
-        <p>Related staff assignments, retaker entries or practical links will be cleared.</p>
+        <p>{room ? "Sessions assigned to this lab will return to automatic room assignment." : "Related staff assignments, retaker entries or practical links will be cleared."}</p>
         {list(updated)}
       </>}
       {blocks.length > 0 && <p>Blocked periods to remove: {blocks.length}.</p>}

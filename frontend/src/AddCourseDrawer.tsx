@@ -245,7 +245,7 @@ export function AddCourseDrawer(props: {
             <div className="drawer-sessions-head">
               <label>Weekly sessions</label>
               <span className="muted small">
-                {totalHours}h / week · {rows.length} session{rows.length === 1 ? "" : "s"}
+                {totalHours} h per week across {rows.length} session{rows.length === 1 ? "" : "s"}
               </span>
             </div>
 

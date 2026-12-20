@@ -62,6 +62,10 @@ export function usePending() {
   useSyncExternalStore(subscribe, () => version);
   return pending;
 }
+
+export function hasUnsavedChanges() {
+  return !!(pending.dataset || pending.rules || running);
+}
 export function queueSave<K extends Key>(qc: QueryClient, key: K, next: NonNullable<Pending[K]>, message = "") {
   pending = { ...pending, [key]: next };
   remember();

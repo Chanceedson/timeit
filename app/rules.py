@@ -57,9 +57,9 @@ class Unavailability(BaseModel):
 
 
 class SpreadPreference(BaseModel):
-    """Preference: a course's sessions (as one cohort experiences them)
-    should fall on different days rather than all on one day."""
+    """Inclusive span between successive sessions for a cohort, within one week."""
     enabled: bool = True
+    days: Literal[2, 3] = 2
     weight: Weight = "medium"
 
 
@@ -86,17 +86,10 @@ class RetakerPreference(BaseModel):
     weight: Weight = "medium"
 
 
-class SplitPracticals(BaseModel):
-    """Hard rule: practicals shared by two cohorts use one lab and are held
-    either on the same day across lunch, or on consecutive days."""
-    enabled: bool = True
-
-
 class Rules(BaseModel):
     operating_hours: OperatingHours = OperatingHours()
     lunch: Lunch = Lunch()
     unavailability: list[Unavailability] = []
-    split_practicals: SplitPracticals = SplitPracticals()
     spread: SpreadPreference = SpreadPreference()
     math_window: MathWindow = MathWindow()
     retakers: RetakerPreference = RetakerPreference()

@@ -51,11 +51,11 @@ export function EntryForm({ section, draft, edit, onAdded }: {
       <label>{lecturer ? "Initials" : room ? "Room name" : "Cohort name"}
         <Suggest ref={first} required field={lecturer ? "lecturer-initials" : room ? "room-name" : "cohort-name"}
           options={lecturer ? draft.lecturers.map(l => l.id) : room ? draft.rooms.map(r => r.name) : draft.cohorts}
-          value={valueText} change={setValue} placeholder={lecturer ? "JD" : room ? "Lab-A" : "ECE-Y3"}
+          value={valueText} change={setValue} placeholder={lecturer ? "BRM" : room ? "Lab-A" : "ECE-Y3"}
           pattern={lecturer ? "[A-Za-z0-9]{1,12}" : room ? "[A-Za-z0-9_\\-]{1,30}" : undefined}
           title={lecturer ? "Use 1–12 letters or digits" : room ? "Use 1–30 letters, digits, underscores or hyphens" : undefined} />
       </label>
-      {lecturer && <label>Full name<Suggest required field="lecturer-full-name" options={draft.lecturers.map(l => l.name)} value={fullName} change={setFullName} maxLength={80} placeholder="Dr. Jane Doe" /></label>}
+      {lecturer && <label>Full name<Suggest required field="lecturer-full-name" options={draft.lecturers.map(l => l.name)} value={fullName} change={setFullName} maxLength={80} placeholder="Balinda Roland Mujungu" /></label>}
       {room && <label>Room type<select required name="type" value={roomType} onChange={e => setRoomType(e.target.value)}>
         <option value="">Choose a type</option>
         {ROOM_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}

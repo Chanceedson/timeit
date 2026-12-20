@@ -16,8 +16,7 @@ export interface Rules {
   operating_hours: { start: number; end: number };
   lunch: { enabled: boolean; start: number; end: number };
   unavailability: Unavailability[];
-  split_practicals: { enabled: boolean };
-  spread: { enabled: boolean; weight: Weight };
+  spread: { enabled: boolean; days: 2 | 3; weight: Weight };
   math_window: { enabled: boolean; weight: Weight; tag_prefixes: string[]; start: number; end: number };
   retakers: { enabled: boolean; weight: Weight };
 }
@@ -44,12 +43,15 @@ export interface SessionSpec {
   kind: "theory" | "practical";
   hours: number;
   room_type: RoomType;
+  required_lab?: string | null;
   lecturer: string;
   co_lecturers?: string[];
   assistants: string[];
   cohorts: string[];
   elective_group: string | null;
   shared_with: string | null;
+  split_by_cohort?: boolean;
+  time_window?: string | null;
   color: string | null;
   retaker_cohorts: string[];
   required_hours: number | null;
@@ -120,12 +122,24 @@ export interface RoomUtil {
   cells: Record<string, CellState[]>;
 }
 
+export interface RetakerClash {
+  session_id: string;
+  retaken: string;
+  cohort: string;
+  conflicting: string;
+  day: Day;
+  start: number;
+  end: number;
+}
+
 export interface Schedule {
   status: "OPTIMAL" | "FEASIBLE" | "INFEASIBLE" | "UNKNOWN" | "MODEL_INVALID";
   diagnostics?: Diagnostic[];
   report: {
     objective?: number;
     spread_violations?: number;
+    spread_days?: 2 | 3;
+    spread_fallbacks?: number;
     spread_pairs_total?: number;
     math_violations?: number;
     math_sessions_total?: number;
@@ -142,6 +156,7 @@ export interface Schedule {
   health?: Health;
   utilization?: RoomUtil[];
   retaker_clashes?: string[];
+  retaker_clash_details?: RetakerClash[];
 }
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
@@ -167,7 +182,7 @@ const json = (method: string, body?: unknown): RequestInit => ({
   body: body === undefined ? undefined : JSON.stringify(body),
 });
 
-export interface ImportIssue { level: "error" | "warning"; table: string; row: number | null; column: string | null; message: string }
+export interface ImportIssue { level: "error" | "warning"; table: string; row: number | null; column: string | null; heading?: string; message: string }
 export interface Counts { sessions: number; courses: number; lecturers: number; rooms: number; cohorts: number }
 export interface ImportReport {
   ok: boolean;

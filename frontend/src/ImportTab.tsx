@@ -4,7 +4,7 @@ import { flush } from "./Autosave";
 import { useNavigate } from "@tanstack/react-router";
 import { api, type Counts, type Dataset, type ImportIssue, type ImportReport } from "./api";
 
-const TABLE_LABEL: Record<keyof Counts, string> = { sessions: "Sessions", courses: "Courses", lecturers: "Lecturers", rooms: "Rooms", cohorts: "Cohorts" };
+const TABLE_LABEL: Record<keyof Counts, string> = { sessions: "Sessions", courses: "Course Units", lecturers: "Lecturers", rooms: "Rooms", cohorts: "Cohorts" };
 
 function Issues({ title, items, kind }: { title: string; items: ImportIssue[]; kind: "bad" | "warn" }) {
   if (items.length === 0) return null;
@@ -15,11 +15,11 @@ function Issues({ title, items, kind }: { title: string; items: ImportIssue[]; k
       <b>{title} ({items.length})</b>
       {[...byWhere.entries()].map(([where, list]) => (
         <div key={where} className="igroup">
-          <span className="iwhere">{where}</span>
+          <span className="iwhere">{where === "Sessions" ? "Course Units" : where}</span>
           <ul>
             {list.map((i, n) => (
               <li key={n}>
-                {i.row != null && <span className="irow">row {i.row}{i.column ? ` (column ${i.column})` : ""}</span>} {i.message}
+                {i.row != null && <span className="irow">row {i.row}{i.column ? ` (${i.heading ?? i.column})` : ""}</span>} {i.message}
               </li>
             ))}
           </ul>
@@ -30,28 +30,37 @@ function Issues({ title, items, kind }: { title: string; items: ImportIssue[]; k
 }
 
 function Report({ r, applied }: { r: ImportReport; applied: boolean }) {
+  const showCurrentlySaved = !applied && Object.values(r.before).some(count => count > 0);
   return (
     <div className="report" aria-live="polite">
       <div className={`banner ${r.ok ? "good" : "bad"}`}>
-        {applied
-          ? "Imported. The data is saved and ready to generate."
+          {applied
+          ? r.data_problems.length ? "Imported. Resolve the scheduling issues below before generating." : "Imported. The data is saved and ready to generate."
           : r.ok
-            ? "This file is clean and ready to import. Nothing has been saved yet."
+            ? "Files checked. Review the changes before importing. Nothing has been saved yet."
             : "This file has problems, so nothing was saved. Fix them in the file and choose it again."}
       </div>
       {r.ok && r.after && (
         <table className="counts">
-          <thead><tr><th /><th>Now</th><th>After import</th></tr></thead>
+          <thead>
+            <tr>
+              <th scope="col">Category</th>
+              {showCurrentlySaved && <th scope="col">Currently saved</th>}
+              <th scope="col">{applied ? "Total saved" : "Proposed total"}</th>
+            </tr>
+          </thead>
           <tbody>
             {(Object.keys(TABLE_LABEL) as (keyof Counts)[]).map((k) => (
               <tr key={k} className={r.before[k] !== r.after![k] ? "chg" : ""}>
-                <td>{TABLE_LABEL[k]}</td><td>{r.before[k]}</td><td>{r.after![k]}</td>
+                <td>{TABLE_LABEL[k]}</td>
+                {showCurrentlySaved && <td>{r.before[k]}</td>}
+                <td>{r.after![k]}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      {r.ok && <p className="muted small">Tables in this upload (each replaces the existing one): {Object.entries(r.tables_found).map(([t, n]) => `${t} (${n} rows)`).join(", ")}. Anything not listed is kept.</p>}
+      {r.ok && <p className="muted small">Tables in this upload (each replaces the existing one): {Object.entries(r.tables_found).map(([t, n]) => `${t === "Sessions" ? "Course Units" : t} (${n} rows)`).join(", ")}. Anything not listed is kept.</p>}
       <Issues title="Errors" items={r.errors} kind="bad" />
       {r.more_errors > 0 && <p className="muted small">…and {r.more_errors} more errors. Fix these first.</p>}
       {r.data_problems.length > 0 && (
@@ -67,7 +76,7 @@ function Report({ r, applied }: { r: ImportReport; applied: boolean }) {
   );
 }
 
-export function ImportTab({ onChanged, samplesOnly }: { samplesOnly: boolean; onChanged: (d: Dataset) => void }) {
+export function ImportTab({ onChanged, samplesOnly, reviewLabs }: { samplesOnly: boolean; onChanged: (d: Dataset) => void; reviewLabs?: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
@@ -81,7 +90,10 @@ export function ImportTab({ onChanged, samplesOnly }: { samplesOnly: boolean; on
     const fresh = qc.getQueryData<Dataset>(["dataset"]);
     if (fresh) onChanged(fresh); // swap the new data in without unmounting this tab
   };
-  const check = useMutation({ mutationFn: (f: File[]) => api.upload(f, false) });
+  const check = useMutation({ mutationFn: async (f: File[]) => {
+    if (!await flush(qc)) throw new Error("Resolve the save error first.");
+    return api.upload(f, false);
+  } });
   const apply = useMutation({ mutationFn: async (f: File[]) => {
     if (!await flush(qc)) throw new Error("Resolve the save error first.");
     return api.upload(f, true);
@@ -130,8 +142,8 @@ export function ImportTab({ onChanged, samplesOnly }: { samplesOnly: boolean; on
       <section className="card">
         <header><h3>Upload your own data</h3><span className="muted small">Excel (.xlsx) or CSV</span></header>
         <p className="hint">
-          Use one Excel workbook with the sheets <b>Sessions, Lecturers, Rooms, Cohorts</b>, or one CSV per table. Every table you upload
-          replaces the matching table; tables you leave out are kept. The file is checked first and nothing is saved until it is clean.
+          Upload one workbook with <b>Lecturers, Rooms, Cohorts and Course Units</b>, or select the related CSV files together.
+          Each populated table replaces its entire saved list. Empty or omitted tables are kept. Review the changes before applying.
         </p>
         <div className="row">
           <input ref={input} type="file" accept=".xlsx,.csv,.txt" multiple aria-label="Choose files to upload"
@@ -143,6 +155,10 @@ export function ImportTab({ onChanged, samplesOnly }: { samplesOnly: boolean; on
         {check.isPending && <p className="muted">Checking…</p>}
         {err && <p className="error">{err.message}</p>}
         {report && <Report r={report} applied={report.applied} />}
+        {apply.data?.applied && reviewLabs && <div className="row">
+          <button type="button" onClick={reviewLabs}>Review technical labs</button>
+          <span className="muted small">Choose a lab and decide whether cohorts attend together or separately.</span>
+        </div>}
         {check.data?.ok && !apply.data?.applied && (
           <div className="row">
             <button type="button" className="primary" disabled={apply.isPending}
@@ -151,7 +167,7 @@ export function ImportTab({ onChanged, samplesOnly }: { samplesOnly: boolean; on
             </button>
           </div>
         )}
-        {apply.data?.applied && (
+        {apply.data?.applied && !apply.data.data_problems.length && (
           <div className="row">
             <button type="button" className="primary" onClick={() => { qc.setQueryData(["autorun"], true); navigate({ to: "/timetable" }); }}>Generate timetable</button>
           </div>
@@ -161,11 +177,13 @@ export function ImportTab({ onChanged, samplesOnly }: { samplesOnly: boolean; on
       <section className="card">
         <header><h3>Templates and downloads</h3></header>
         <div className="row">
-          <a className="btn" href="/api/template.xlsx">Blank Excel template</a>
+          <a className="btn" href="/api/template.xlsx">Guided Excel template</a>
+          <a className="btn" href="/api/template-csv.zip">CSV templates with examples (ZIP)</a>
           <a className="btn" href="/api/dataset/export.xlsx">Current data (Excel)</a>
           <a className="btn" href="/api/dataset/export-csv.zip">Current data (CSV files)</a>
         </div>
-        <p className="hint">The Excel template has an Instructions sheet and dropdowns. Example and template files also live in the project's <code>sample/</code> folder.</p>
+        <p className="hint">Open <b>Start Here</b> in Excel or extract the CSV files. Overwrite the examples or add rows below them. Unchanged examples are skipped unless you clear the word <b>Example</b> in the last column.</p>
+        <p className="hint">For updates, download current data first and keep every row you still need. Add new sessions on blank rows.</p>
         <details className="guide">
           <summary>Column guide</summary>
           {guideQ.data && (
@@ -177,7 +195,7 @@ export function ImportTab({ onChanged, samplesOnly }: { samplesOnly: boolean; on
                   <table className="counts">
                     <tbody>
                       {cols.map((c) => (
-                        <tr key={c.column}><td><code>{c.column}</code></td><td>{c.required ? "required" : "optional"}</td><td>{c.help}</td></tr>
+                        <tr key={c.column}><td>{c.column}</td><td>{c.required ? "required" : "optional"}</td><td>{c.help}</td></tr>
                       ))}
                     </tbody>
                   </table>

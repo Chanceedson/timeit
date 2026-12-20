@@ -8,6 +8,7 @@ Run (dev):   uv run fastapi dev
 Run (prod):  uv run fastapi run
 """
 from pathlib import Path
+import re
 from threading import Lock
 from tempfile import NamedTemporaryFile
 
@@ -17,10 +18,11 @@ from fastapi.responses import Response
 from . import dataio
 from .dataset import ROOM_TYPE_LABELS, Dataset, health, room_utilization
 from .excel import build_workbook_bytes
+from .pdf import build_cohort_pdf
 from .rules import WEIGHTS, Rules
 from .solver import (
     DAYS, build_and_solve, sessions_as_dicts,
-    retaker_clashes, verify_no_conflicts, verify_rules, verify_split_pairs,
+    format_retaker_clash, retaker_clash_details, verify_no_conflicts, verify_rules, verify_split_pairs,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -147,6 +149,11 @@ def template_xlsx():
     return _download(dataio.template_xlsx(), XLSX, "SET_data_template.xlsx")
 
 
+@api.get("/template-csv.zip")
+def template_csv():
+    return _download(dataio.export_csv_zip(), "application/zip", "SET_data_template_csv.zip")
+
+
 @api.get("/dataset/export.xlsx")
 def dataset_export_xlsx():
     return _download(dataio.export_xlsx(load_dataset()), XLSX, "SET_data.xlsx")
@@ -162,12 +169,7 @@ SAMPLES = {
     "set": {
         "label": "SET case study: full data",
         "description": "Case study dataset (School of Engineering and Technology): 6 cohorts, 53 weekly sessions, 6 rooms. Also restores the case-study room blocks (Computer Lab used by another school).",
-        "file": "example/SET_data_example.xlsx", "rules": "default",
-    },
-    "small": {
-        "label": "Demo Polytechnic: small institution",
-        "description": "A different, small institution: 2 cohorts, 20 sessions, 5 rooms. Clears the room blocks, which belong to SET's rooms.",
-        "file": "example_small/Demo_Polytechnic_DIT_example.xlsx", "rules": "no_room_blocks",
+        "file": "example/SET_data_example.xlsx",
     },
 }
 
@@ -200,8 +202,7 @@ def load_sample(sample_id: str):
     if new_ds is None:
         raise HTTPException(422, "The sample file could not be loaded: " + "; ".join(e["message"] for e in report["errors"][:3]))
     _write(DATASET_PATH, new_ds)
-    new_rules = Rules.default() if spec["rules"] == "default" else rules.model_copy(update={"unavailability": []})
-    _write(RULES_PATH, new_rules)
+    _write(RULES_PATH, Rules.default())
     report["applied"] = True
     return report
 
@@ -238,7 +239,7 @@ def generate(time_limit: float = 20):
 
     if not ds.sessions:
         return failure("INFEASIBLE", [{"message": "No weekly sessions have been entered.",
-                                       "fix": "Add a course with at least one session.",
+                                       "fix": "Add a course unit with at least one session.",
                                        "targets": ["add-course"], "sessions": []}])
     if h["problems"]:
         return failure("INFEASIBLE", h["diagnostics"])
@@ -259,8 +260,6 @@ def generate(time_limit: float = 20):
             ids, resources = build_and_solve(rules, ds, time_limit=min(limit, 8), diagnose=True)
             subset = [s for s in ds.sessions if s.id in ids]
             targets = ["hours", "blocks"]
-            if any(s.shared_with for s in subset) and rules.split_practicals.enabled:
-                targets.append("pairs")
             if subset:
                 message = "These bookings cannot all fit within the available teaching periods and room restrictions."
                 if resources:
@@ -272,7 +271,7 @@ def generate(time_limit: float = 20):
                     fixes.append("Free a suitable room or add another of that type.")
                     targets.append("add-room")
                 if any(r.startswith("Linked practical ") for r in resources):
-                    fixes.append("Review the same-room and consecutive-day requirement for linked practicals.")
+                    fixes.append("Check technical lab attendance in Course Units. If all cohorts fit together, choose ‘Share one lab session’.")
                 fix = " ".join(fixes) or "Split long sessions or widen the teaching window."
                 for s in subset:
                     eligible = [r.name for r in ds.rooms if r.type == s.room_type]
@@ -289,13 +288,14 @@ def generate(time_limit: float = 20):
                         break
             else:
                 message = "CP-SAT proved the hard rules incompatible. The diagnostic search could not isolate a smaller set."
-                fix = "Review room blocks, teaching windows and course assignments."
+                fix = "Review room blocks, teaching windows and course unit assignments."
                 targets.append("courses")
         return failure(status, [{"message": message, "fix": fix, "targets": targets, "sessions": ids}])
 
     with _lock:
         _last["results"], _last["rules"], _last["dataset"] = results, rules, ds
 
+    retaker_warnings = retaker_clash_details(results)
     return {
         "status": report["status"],
         "report": report,
@@ -311,21 +311,37 @@ def generate(time_limit: float = 20):
         "reasons": [],
         "health": h,
         "utilization": room_utilization(results, rules, ds),
-        "retaker_clashes": retaker_clashes(results),
+        "retaker_clashes": [format_retaker_clash(row) for row in retaker_warnings],
+        "retaker_clash_details": retaker_warnings,
     }
 
 
-@api.get("/export.xlsx")
-def export_xlsx():
+def _export_snapshot(cohort):
     with _lock:
         results, rules, ds = _last.get("results"), _last.get("rules"), _last.get("dataset")
     if results is None:
         raise HTTPException(409, "Generate a timetable first")
-    return Response(
-        build_workbook_bytes(results, rules, ds),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": 'attachment; filename="SET_Timetable.xlsx"'},
-    )
+    if cohort is not None and cohort not in ds.cohorts:
+        raise HTTPException(404, "Cohort not found in the generated timetable")
+    return results, rules, ds
+
+
+def _cohort_filename(cohort, extension):
+    safe = re.sub(r'[^a-zA-Z0-9_-]+', '_', cohort)[:80].strip('_') or 'Cohort'
+    return f'SET_Timetable_{safe}.{extension}'
+
+
+@api.get("/export.xlsx")
+def export_xlsx(cohort: str | None = None):
+    results, rules, ds = _export_snapshot(cohort)
+    filename = _cohort_filename(cohort, 'xlsx') if cohort else 'SET_Timetable.xlsx'
+    return _download(build_workbook_bytes(results, rules, ds, cohort), XLSX, filename)
+
+
+@api.get("/export.pdf")
+def export_pdf(cohort: str):
+    results, rules, ds = _export_snapshot(cohort)
+    return _download(build_cohort_pdf(results, rules, ds, cohort), 'application/pdf', _cohort_filename(cohort, 'pdf'))
 
 
 @api.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)

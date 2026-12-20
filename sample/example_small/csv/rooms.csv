@@ -1,6 +1,6 @@
-﻿room_name,room_type
-Hall1,lecture_room
-Hall2,lecture_room
-ComputerLab1,computer_lab
-ComputerLab2,computer_lab
-Workshop,technical_lab
+﻿Room Name *,Room Type *
+Hall1,Lecture Room
+Hall2,Lecture Room
+ComputerLab1,Computer Lab
+ComputerLab2,Computer Lab
+Workshop,Technical Lab

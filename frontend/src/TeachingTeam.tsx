@@ -5,7 +5,7 @@ import { EntryForm, type Edit } from "./EntryForm";
 import type { Dataset, SessionSpec } from "./api";
 
 type Team = Pick<SessionSpec, "lecturer" | "co_lecturers" | "assistants">;
-type Role = "lecturer" | "assistant" | "replace";
+type Role = "lecturer" | "co-lecturer" | "assistant";
 
 export function TeachingTeam({ team, draft, change, edit, sessionId, error }: {
   team: Team; draft: Dataset; change: (team: Team) => void; edit: Edit; sessionId?: string; error?: string;
@@ -42,41 +42,44 @@ export function TeachingTeam({ team, draft, change, edit, sessionId, error }: {
   };
   function assign(id: string): Team {
     if (role === "assistant") return { lecturer, co_lecturers, assistants: [...assistants, id] };
-    if (role === "replace" || !lecturer) return { lecturer: id, co_lecturers, assistants };
-    return { lecturer, co_lecturers: [...co_lecturers, id], assistants };
+    if (role === "co-lecturer") return { lecturer, co_lecturers: [...co_lecturers, id], assistants };
+    return { lecturer: id, co_lecturers, assistants };
   }
   function choose(id: string) {
     change(assign(id));
     dialog.current?.close();
   }
-  const chip = (id: string, label: string, remove: () => void) => {
+  const chip = (id: string, label: string, remove?: () => void) => {
     const person = draft.lecturers.find(l => l.id === id);
     return <span className="assigned" key={id} title={person?.name}>
-      {label} {id}
-      <DeleteButton label={`Remove ${label.toLowerCase()} ${id}`} onClick={remove} />
+      {id}
+      {remove && <DeleteButton label={`Remove ${label} ${id}`} onClick={remove} />}
     </span>;
   };
   return <div className="teaching-team">
-    <div className="team-line">
-      {lecturer && <>
-        {(!sessionId || co_lecturers.length > 0)
-          ? chip(lecturer, "Primary", () => change({ lecturer: co_lecturers[0] ?? "", co_lecturers: co_lecturers.slice(1), assistants }))
-          : <span className="assigned" title={draft.lecturers.find(l => l.id === lecturer)?.name}>Primary {lecturer}</span>}
-        {co_lecturers.map(id => chip(id, "Co-lecturer", () => change({ lecturer, co_lecturers: co_lecturers.filter(x => x !== id), assistants })))}
-        <button type="button" className="ghost small" aria-haspopup="dialog" onClick={e => open("replace", e.currentTarget)}>Change primary</button>
-      </>}
-      <button type="button" aria-invalid={!!error} aria-haspopup="dialog" onClick={e => open("lecturer", e.currentTarget)}>+ Lecturer</button>
+    <div className="team-line" role="group" aria-label="Lecturer">
+      <span>Lecturer</span>
+      {lecturer && chip(lecturer, 'lecturer', sessionId && !co_lecturers.length ? undefined : () =>
+        change({ lecturer: co_lecturers[0] ?? '', co_lecturers: co_lecturers.slice(1), assistants }))}
+      <button type="button" aria-invalid={!!error} aria-haspopup="dialog" onClick={e => open("lecturer", e.currentTarget)}>
+        {lecturer ? 'Change lecturer' : '+ Lecturer'}
+      </button>
       {error && <span className="field-error" role="alert">{error}</span>}
     </div>
-    <div className="team-line">
+    <div className="team-line" role="group" aria-label="Co-lecturers">
+      <span>Co-lecturers</span>
+      {co_lecturers.map(id => chip(id, "co-lecturer", () => change({ lecturer, co_lecturers: co_lecturers.filter(x => x !== id), assistants })))}
+      <button type="button" aria-haspopup="dialog" onClick={e => open("co-lecturer", e.currentTarget)}>+ Co-lecturer</button>
+    </div>
+    <div className="team-line" role="group" aria-label="Teaching assistants">
       <span>Teaching assistants</span>
-      {assistants.map(id => chip(id, "Assistant", () => change({ lecturer, co_lecturers, assistants: assistants.filter(x => x !== id) })))}
+      {assistants.map(id => chip(id, "assistant", () => change({ lecturer, co_lecturers, assistants: assistants.filter(x => x !== id) })))}
       <button type="button" aria-haspopup="dialog" onClick={e => open("assistant", e.currentTarget)}>+ Assistant</button>
     </div>
     {role && createPortal(<dialog onClick={dismissBackdrop} onClose={() => setRole(null)} className="related-entry staff-picker" ref={dialog} aria-labelledby={title}>
       <div className="entry-submit">
         <h3 id={title}>{register ? "Register lecturer" : role === "assistant" ? "Add teaching assistant" :
-          role === "replace" ? "Change primary lecturer" : lecturer ? "Add co-lecturer" : "Add primary lecturer"}</h3>
+          role === "co-lecturer" ? "Add co-lecturer" : lecturer ? "Change lecturer" : "Add lecturer"}</h3>
         <button type="button" className="ghost" onClick={() => dialog.current?.close()}>Cancel</button>
       </div>
       {register ? <EntryForm section="lecturers" draft={draft} edit={(create, message) => edit(d => {

@@ -1,54 +1,54 @@
-﻿course_code,course_name,type,hours,room_type,lecturer,assistants,cohorts,elective_group,shared_practical,required_hours,required_practical_hours,retaker_cohorts,colour,session_id
-EEE1104,Electric Circuit Theory,theory,1,lecture_room,SH,,EEE-Y1; ECE-Y1,,,5,3,,#a8d08d,CT_L1
-EEE1104,Electric Circuit Theory,theory,1,lecture_room,SH,,EEE-Y1; ECE-Y1,,,5,3,,#a8d08d,CT_L2
-EEE1104,Electric Circuit Theory,practical,3,technical_lab,SH,,EEE-Y1,,Shared practical 1 (EEE1104),5,3,,#a8d08d,CT_P_EEE
-EEE1104,Electric Circuit Theory,practical,3,technical_lab,SH,,ECE-Y1,,Shared practical 1 (EEE1104),5,3,,#a8d08d,CT_P_ECE
-EMT1101,Calculus,theory,3,lecture_room,YN,,EEE-Y1; ECE-Y1,,,5,0,,#c5d9f1,CALC_S1
-EMT1101,Calculus,theory,2,lecture_room,YN,,EEE-Y1; ECE-Y1,,,5,0,,#c5d9f1,CALC_S2
-CPE1105,Structured Programming with C,practical,3,computer_lab,AMO,,EEE-Y1; ECE-Y1,,,4,3,,#ffff00,CPROG_P
-CPE1105,Structured Programming with C,theory,1,lecture_room,AMO,,EEE-Y1; ECE-Y1,,,4,3,,#ffff00,CPROG_L
-CPE1102,ICT & Information Literacy,practical,3,computer_lab,ES,,EEE-Y1; ECE-Y1,,,5,3,,#fde9d9,ICT_P
-CPE1102,ICT & Information Literacy,theory,2,lecture_room,ES,,EEE-Y1; ECE-Y1,,,5,3,,#fde9d9,ICT_L
-CSE1103,Communication Skills,theory,3,lecture_room,OJ,,EEE-Y1; ECE-Y1,,,3,0,,#b1a0c7,COMM
-EMT2101,Differential Equations & Analytical Techniques,theory,2,lecture_room,OJU,,EEE-Y2; ECE-Y2,,,4,0,,#c5d9f1,DEQ_S1
-EMT2101,Differential Equations & Analytical Techniques,theory,2,lecture_room,OJU,,EEE-Y2; ECE-Y2,,,4,0,,#c5d9f1,DEQ_S2
-EMT2104,Complex Variables,theory,2,lecture_room,RN,,EEE-Y2; ECE-Y2,,,4,0,,#fde9d9,CVAR_S1
-EMT2104,Complex Variables,theory,2,lecture_room,RN,,EEE-Y2; ECE-Y2,,,4,0,,#fde9d9,CVAR_S2
-EEE2105,Instrumentation & Measurement (EEE2105 / EEE2109),theory,3,lecture_room,FXK,,EEE-Y2; ECE-Y2,,,6,3,,#ffff00,INSTR_LEC
-GEC2106,Research Methods,theory,3,lecture_room,TMA,,EEE-Y2; ECE-Y2,,,3,0,,#c4d79b,GEC2_RM
-ELE2107,Fundamentals of Electrical Power & Machinery,theory,1,lecture_room,PS,,EEE-Y2,,,4,3,,#d9d9d9,ELE_LEC
-ELE2107,Fundamentals of Electrical Power & Machinery,practical,3,technical_lab,PS,,EEE-Y2,,,4,3,,#d9d9d9,ELE_PRAC
-EEE2105,Instrumentation & Measurement (EEE2105 / EEE2109),practical,3,technical_lab,FXK,,EEE-Y2,,Shared practical 2 (EEE2109),6,3,,#ffff00,EEEINSTR_P
-MEE2108,Fundamentals of Engineering Thermofluids,theory,2,technical_lab,OMA,,EEE-Y2,,,5,0,,#b1a0c7,THERMO_S1
-MEE2108,Fundamentals of Engineering Thermofluids,theory,3,technical_lab,OMA,,EEE-Y2,,,5,0,,#b1a0c7,THERMO_S2
-CPE2102,Database Systems,theory,1,lecture_room,LTG,,ECE-Y2,,,4,3,,#d9d9d9,DB_LEC
-CPE2102,Database Systems,practical,3,computer_lab,LTG,,ECE-Y2,,,4,3,,#d9d9d9,DB_PRAC
-EEE2105,Instrumentation & Measurement (EEE2105 / EEE2109),practical,3,technical_lab,FXK,,ECE-Y2,,Shared practical 2 (EEE2109),6,3,,#ffff00,ECEINSTR_P
-CPE2103,Operating Systems Technologies,practical,3,computer_lab,LTG,,ECE-Y2,,,4,3,,#b1a0c7,OST_PRAC
-CPE2103,Operating Systems Technologies,theory,1,lecture_room,LTG,,ECE-Y2,,,4,3,,#b1a0c7,OST_LEC
-EEE3104,Discrete Time Linear Systems,theory,1,lecture_room,ITO,,ECE-Y3,,,2,0,,#ffff00,DTLS_S1
-EEE3104,Discrete Time Linear Systems,theory,1,lecture_room,ITO,,ECE-Y3,,,2,0,,#ffff00,DTLS_S2
-CPE3101,Human-Computer Interaction,theory,2,lecture_room,MC,,ECE-Y3,,,4,2,,#fde9d9,HCI_LEC
-CPE3101,Human-Computer Interaction,practical,2,computer_lab,MC,,ECE-Y3,,,4,2,,#fde9d9,HCI_PRAC
-CPE3103,Machine Learning,theory,2,computer_lab,AS,,ECE-Y3,,,5,3,,#b1a0c7,ML_LEC
-CPE3103,Machine Learning,practical,3,computer_lab,AS,,ECE-Y3,,,5,3,,#b1a0c7,ML_PRAC
-CPE3105,Computer Graphics & Multimedia Systems,theory,1,lecture_room,AAA,,ECE-Y3,,,4,3,,#f79646,CGM_LEC
-CPE3105,Computer Graphics & Multimedia Systems,practical,3,computer_lab,AAA,,ECE-Y3,,,4,3,,#f79646,CGM_PRAC
-EEE3102,Microprocessors,theory,3,lecture_room,LSG,,ECE-Y3,,,4,0,,#9bbb59,MP_S1
-EEE3102,Microprocessors,theory,1,lecture_room,LSG,,ECE-Y3,,,4,0,,#9bbb59,MP_S2
-CPE3106,Mobile Application Development,practical,2,computer_lab,GK,,ECE-Y3,Y3 elective practicals,,5,2,,#d9d9d9,ELEC3_P_MOB
-CPE3106,Mobile Application Development,theory,3,technical_lab,GK,,ECE-Y3,Y3 elective lectures,,5,2,,#d9d9d9,ELEC3_L_MOB
-CPE3107,Computer-Based Medical Systems,practical,2,technical_lab,MC,,ECE-Y3,Y3 elective practicals,,5,2,,#d9d9d9,ELEC3_P_MED
-CPE3107,Computer-Based Medical Systems,theory,3,technical_lab,MC,,ECE-Y3,Y3 elective lectures,,5,2,,#d9d9d9,ELEC3_L_MED
-CPE3108,Wireless Sensor Networks,practical,2,technical_lab,SM,,ECE-Y3,Y3 elective practicals,,5,2,,#d9d9d9,ELEC3_P_WSN
-CPE3108,Wireless Sensor Networks,theory,3,technical_lab,SM,,ECE-Y3,Y3 elective lectures,,5,2,,#d9d9d9,ELEC3_L_WSN
-EEE4102,Digital Signal Processing,theory,2,technical_lab,EF,,ECE-Y4,,,5,0,,#c5d9f1,DSP_S1
-EEE4102,Digital Signal Processing,theory,2,technical_lab,EF,,ECE-Y4,,,5,0,,#c5d9f1,DSP_S2
-EEE4102,Digital Signal Processing,theory,1,technical_lab,EF,,ECE-Y4,,,5,0,,#c5d9f1,DSP_S3
-MGT4101,Engineering Project Planning & Management,theory,3,lecture_room,MJ,,ECE-Y4,,,3,0,,#d8e4bc,MGT_PM
-GEC4101,Research Project,theory,3,lecture_room,SUPERVISORS,,ECE-Y4,,,6,0,,#ffff00,GEC4_S1
-GEC4101,Research Project,theory,3,lecture_room,SUPERVISORS,,ECE-Y4,,,6,0,,#ffff00,GEC4_S2
-EEE4103,Embedded Systems,theory,2,lecture_room,BRM,,ECE-Y4,,,4,2,,#ccc0da,EMB_LEC
-EEE4103,Embedded Systems,practical,2,technical_lab,BRM,,ECE-Y4,,,4,2,,#ccc0da,EMB_PRAC
-CPE4107,Website Development,practical,2,computer_lab,FT,,ECE-Y4,Y4 elective practicals,,5,2,,#fcd5b4,ELEC4_P_WEB
-CPE4107,Website Development,theory,3,technical_lab,FT,,ECE-Y4,Y4 elective lectures,,5,2,,#fcd5b4,ELEC4_L_WEB
+﻿Course Unit Code *,Course Unit Name *,Session Type *,Duration of This Session (Hours) *,Room Type *,Main Lecturer (Initials) *,Cohorts Taking This Course Unit *,Additional Lecturers (Initials),Teaching Assistants (Initials),When Can This Session Be Scheduled?,How Should Cohorts Attend the Practical?,Electives to Schedule at the Same Time,Total Hours Required Per Week,Practical Hours Required Per Week,Which Cohorts Have Students Retaking This Course Unit? (Optional),Required Technical Lab (Optional),Timetable Colour,Session Reference,Linked Practical Reference
+EEE1104,Electric Circuit Theory,Theory,1,Lecture Room,SH,EEE-Y1; ECE-Y1,,,,,,5,3,,,#a8d08d,CT_L1,
+EEE1104,Electric Circuit Theory,Theory,1,Lecture Room,SH,EEE-Y1; ECE-Y1,,,,,,5,3,,,#a8d08d,CT_L2,
+EEE1104,Electric Circuit Theory,Practical,3,Technical Lab,SH,EEE-Y1,,,,,,5,3,,,#a8d08d,CT_P_EEE,Shared practical 1 (EEE1104)
+EEE1104,Electric Circuit Theory,Practical,3,Technical Lab,SH,ECE-Y1,,,,,,5,3,,,#a8d08d,CT_P_ECE,Shared practical 1 (EEE1104)
+EMT1101,Calculus,Theory,3,Lecture Room,YN,EEE-Y1; ECE-Y1,,,,,,5,0,,,#c5d9f1,CALC_S1,
+EMT1101,Calculus,Theory,2,Lecture Room,YN,EEE-Y1; ECE-Y1,,,,,,5,0,,,#c5d9f1,CALC_S2,
+CPE1105,Structured Programming with C,Practical,3,Computer Lab,AMO,EEE-Y1; ECE-Y1,,,,,,4,3,,,#ffff00,CPROG_P,
+CPE1105,Structured Programming with C,Theory,1,Lecture Room,AMO,EEE-Y1; ECE-Y1,,,,,,4,3,,,#ffff00,CPROG_L,
+CPE1102,ICT & Information Literacy,Practical,3,Computer Lab,ES,EEE-Y1; ECE-Y1,,,,,,5,3,,,#fde9d9,ICT_P,
+CPE1102,ICT & Information Literacy,Theory,2,Lecture Room,ES,EEE-Y1; ECE-Y1,,,,,,5,3,,,#fde9d9,ICT_L,
+CSE1103,Communication Skills,Theory,3,Lecture Room,OJ,EEE-Y1; ECE-Y1,,,,,,3,0,,,#b1a0c7,COMM,
+EMT2101,Differential Equations & Analytical Techniques,Theory,2,Lecture Room,OJU,EEE-Y2; ECE-Y2,,,,,,4,0,,,#c5d9f1,DEQ_S1,
+EMT2101,Differential Equations & Analytical Techniques,Theory,2,Lecture Room,OJU,EEE-Y2; ECE-Y2,,,,,,4,0,,,#c5d9f1,DEQ_S2,
+EMT2104,Complex Variables,Theory,2,Lecture Room,RN,EEE-Y2; ECE-Y2,,,,,,4,0,,,#fde9d9,CVAR_S1,
+EMT2104,Complex Variables,Theory,2,Lecture Room,RN,EEE-Y2; ECE-Y2,,,,,,4,0,,,#fde9d9,CVAR_S2,
+EEE2105,Instrumentation & Measurement (EEE2105 / EEE2109),Theory,3,Lecture Room,FXK,EEE-Y2; ECE-Y2,,,,,,6,3,,,#ffff00,INSTR_LEC,
+GEC2106,Research Methods,Theory,3,Lecture Room,TMA,EEE-Y2; ECE-Y2,,,,,,3,0,,,#c4d79b,GEC2_RM,
+ELE2107,Fundamentals of Electrical Power & Machinery,Theory,1,Lecture Room,PS,EEE-Y2,,,,,,4,3,,,#d9d9d9,ELE_LEC,
+ELE2107,Fundamentals of Electrical Power & Machinery,Practical,3,Technical Lab,PS,EEE-Y2,,,,,,4,3,,,#d9d9d9,ELE_PRAC,
+EEE2105,Instrumentation & Measurement (EEE2105 / EEE2109),Practical,3,Technical Lab,FXK,EEE-Y2,,,,,,6,3,,,#ffff00,EEEINSTR_P,Shared practical 2 (EEE2109)
+MEE2108,Fundamentals of Engineering Thermofluids,Theory,2,Technical Lab,OMA,EEE-Y2,,,,,,5,0,,,#b1a0c7,THERMO_S1,
+MEE2108,Fundamentals of Engineering Thermofluids,Theory,3,Technical Lab,OMA,EEE-Y2,,,,,,5,0,,,#b1a0c7,THERMO_S2,
+CPE2102,Database Systems,Theory,1,Lecture Room,LTG,ECE-Y2,,,,,,4,3,,,#d9d9d9,DB_LEC,
+CPE2102,Database Systems,Practical,3,Computer Lab,LTG,ECE-Y2,,,,,,4,3,,,#d9d9d9,DB_PRAC,
+EEE2105,Instrumentation & Measurement (EEE2105 / EEE2109),Practical,3,Technical Lab,FXK,ECE-Y2,,,,,,6,3,,,#ffff00,ECEINSTR_P,Shared practical 2 (EEE2109)
+CPE2103,Operating Systems Technologies,Practical,3,Computer Lab,LTG,ECE-Y2,,,,,,4,3,,,#b1a0c7,OST_PRAC,
+CPE2103,Operating Systems Technologies,Theory,1,Lecture Room,LTG,ECE-Y2,,,,,,4,3,,,#b1a0c7,OST_LEC,
+EEE3104,Discrete Time Linear Systems,Theory,1,Lecture Room,ITO,ECE-Y3,,,,,,2,0,,,#ffff00,DTLS_S1,
+EEE3104,Discrete Time Linear Systems,Theory,1,Lecture Room,ITO,ECE-Y3,,,,,,2,0,,,#ffff00,DTLS_S2,
+CPE3101,Human-Computer Interaction,Theory,2,Lecture Room,MC,ECE-Y3,,,,,,4,2,,,#fde9d9,HCI_LEC,
+CPE3101,Human-Computer Interaction,Practical,2,Computer Lab,MC,ECE-Y3,,,,,,4,2,,,#fde9d9,HCI_PRAC,
+CPE3103,Machine Learning,Theory,2,Computer Lab,AS,ECE-Y3,,,,,,5,3,,,#b1a0c7,ML_LEC,
+CPE3103,Machine Learning,Practical,3,Computer Lab,AS,ECE-Y3,,,,,,5,3,,,#b1a0c7,ML_PRAC,
+CPE3105,Computer Graphics & Multimedia Systems,Theory,1,Lecture Room,AAA,ECE-Y3,,,,,,4,3,,,#f79646,CGM_LEC,
+CPE3105,Computer Graphics & Multimedia Systems,Practical,3,Computer Lab,AAA,ECE-Y3,,,,,,4,3,,,#f79646,CGM_PRAC,
+EEE3102,Microprocessors,Theory,3,Lecture Room,LSG,ECE-Y3,,,,,,4,0,,,#9bbb59,MP_S1,
+EEE3102,Microprocessors,Theory,1,Lecture Room,LSG,ECE-Y3,,,,,,4,0,,,#9bbb59,MP_S2,
+CPE3106,Mobile Application Development,Practical,2,Computer Lab,GK,ECE-Y3,,,,,Y3 elective practicals,5,2,,,#d9d9d9,ELEC3_P_MOB,
+CPE3106,Mobile Application Development,Theory,3,Technical Lab,GK,ECE-Y3,,,,,Y3 elective lectures,5,2,,,#d9d9d9,ELEC3_L_MOB,
+CPE3107,Computer-Based Medical Systems,Practical,2,Technical Lab,MC,ECE-Y3,,,,,Y3 elective practicals,5,2,,,#d9d9d9,ELEC3_P_MED,
+CPE3107,Computer-Based Medical Systems,Theory,3,Technical Lab,MC,ECE-Y3,,,,,Y3 elective lectures,5,2,,,#d9d9d9,ELEC3_L_MED,
+CPE3108,Wireless Sensor Networks,Practical,2,Technical Lab,SM,ECE-Y3,,,,,Y3 elective practicals,5,2,,,#d9d9d9,ELEC3_P_WSN,
+CPE3108,Wireless Sensor Networks,Theory,3,Technical Lab,SM,ECE-Y3,,,,,Y3 elective lectures,5,2,,,#d9d9d9,ELEC3_L_WSN,
+EEE4102,Digital Signal Processing,Theory,2,Technical Lab,EF,ECE-Y4,,,,,,5,0,,,#c5d9f1,DSP_S1,
+EEE4102,Digital Signal Processing,Theory,2,Technical Lab,EF,ECE-Y4,,,,,,5,0,,,#c5d9f1,DSP_S2,
+EEE4102,Digital Signal Processing,Theory,1,Technical Lab,EF,ECE-Y4,,,,,,5,0,,,#c5d9f1,DSP_S3,
+MGT4101,Engineering Project Planning & Management,Theory,3,Lecture Room,MJ,ECE-Y4,,,,,,3,0,,,#d8e4bc,MGT_PM,
+GEC4101,Research Project,Theory,3,Lecture Room,SUPERVISORS,ECE-Y4,,,,,,6,0,,,#ffff00,GEC4_S1,
+GEC4101,Research Project,Theory,3,Lecture Room,SUPERVISORS,ECE-Y4,,,,,,6,0,,,#ffff00,GEC4_S2,
+EEE4103,Embedded Systems,Theory,2,Lecture Room,BRM,ECE-Y4,,,,,,4,2,,,#ccc0da,EMB_LEC,
+EEE4103,Embedded Systems,Practical,2,Technical Lab,BRM,ECE-Y4,,,,,,4,2,,,#ccc0da,EMB_PRAC,
+CPE4107,Website Development,Practical,2,Computer Lab,FT,ECE-Y4,,,,,Y4 elective practicals,5,2,,,#fcd5b4,ELEC4_P_WEB,
+CPE4107,Website Development,Theory,3,Technical Lab,FT,ECE-Y4,,,,,Y4 elective lectures,5,2,,,#fcd5b4,ELEC4_L_WEB,

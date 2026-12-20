@@ -1,4 +1,4 @@
-course_code,course_name,type,hours,room_type,lecturer,cohorts,session_id
+Course Unit Code *,Course Unit Name *,Session Type *,Duration of This Session (Hours) *,Room Type *,Main Lecturer (Initials) *,Cohorts Taking This Course Unit *,Session Reference
 EEE1104,Electric Circuit Theory,theory,2,lecture_room,SH,EEE-Y1; ECE-Y1,
 EEE1104,Electric Circuit Theory,practical,abc,technical_lab,SH,EEE-Y1,
 EMT1101,Calculus,seminar,3,lecture_room,YN,EEE-Y1,

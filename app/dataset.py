@@ -17,7 +17,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .rules import Rules
 
@@ -53,12 +53,41 @@ class SessionSpec(BaseModel):
     kind: Literal["theory", "practical"]
     hours: int = Field(ge=1, le=8)
     room_type: RoomType
+    required_lab: Optional[str] = None
     lecturer: str
     co_lecturers: list[str] = Field(default_factory=list)
     assistants: list[str] = []
     cohorts: list[str] = Field(min_length=1)
     elective_group: Optional[str] = None
     shared_with: Optional[str] = None
+    split_by_cohort: bool = False
+    time_window: Optional[str] = None
+
+    @field_validator('time_window')
+    @classmethod
+    def validate_window(cls, value):
+        if value in (None, 'before_lunch', 'after_lunch'):
+            return value
+        parts = value.split('-')
+        if len(parts) == 2 and all(p.isdecimal() for p in parts):
+            start, end = map(int, parts)
+            if 0 <= start < end <= 24:
+                return f'{start}-{end}'
+        raise ValueError('Use before_lunch, after_lunch or a whole-hour range such as 14-17.')
+
+    def allowed_hours(self, rules: Rules) -> tuple[int, int]:
+        if self.time_window == 'before_lunch':
+            return 0, rules.lunch.start
+        if self.time_window == 'after_lunch':
+            return rules.lunch.end, 24
+        if self.time_window:
+            start, end = self.time_window.split('-')
+            return int(start), int(end)
+        return 0, 24
+
+    @property
+    def booking_hours(self) -> int:
+        return self.hours * (len(self.cohorts) if self.split_by_cohort else 1)
     color: Optional[str] = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     retaker_cohorts: list[str] = []   # cohorts whose students may be retaking this course
     # Course-level weekly hours EACH cohort must receive (blank = not checked)
@@ -118,6 +147,9 @@ class Dataset(BaseModel):
             for c in s.cohorts:
                 if c not in cohort_set:
                     errs.append(f"{s.label}: cohort '{c}' does not exist")
+            if s.required_lab is not None and (s.room_type != 'technical_lab' or not any(
+                    r.type == 'technical_lab' and r.name == s.required_lab for r in self.rooms)):
+                errs.append(f"{s.label}: choose a registered technical lab or use automatic assignment")
             if s.room_type not in types_present:
                 errs.append(f"{s.label}: needs a {ROOM_TYPE_LABELS[s.room_type].lower()[:-1]} but none exists")
             if (s.required_hours is not None and s.required_practical_hours is not None
@@ -127,9 +159,15 @@ class Dataset(BaseModel):
                 if rc not in cohort_set:
                     errs.append(f"{s.label}: retaker cohort '{rc}' does not exist")
                 elif rc in s.cohorts:
-                    errs.append(f"{s.label}: {rc} already attends this course, so it cannot also be a retaker cohort")
+                    errs.append(f"{s.label}: {rc} already attends this course unit, so it cannot also be a retaker cohort")
             if s.elective_group and s.shared_with:
                 errs.append(f"{s.label}: cannot be both an elective option and a shared practical")
+            if s.split_by_cohort:
+                if (s.kind != 'practical' or s.room_type != 'technical_lab' or len(s.cohorts) < 2
+                        or len(set(s.cohorts)) != len(s.cohorts)):
+                    errs.append(f"{s.label}: splitting requires a technical lab practical with at least two distinct cohorts")
+                if s.elective_group or s.shared_with:
+                    errs.append(f"{s.label}: a split practical cannot also have an elective group or manual link")
 
         groups = defaultdict(list)
         for s in self.sessions:
@@ -150,14 +188,23 @@ class Dataset(BaseModel):
                 errs.append(f"Shared practical '{g}' must link exactly 2 sessions (it has {len(members)})")
                 continue
             a, b = members
+            if (any(m.kind != 'practical' or m.room_type != 'technical_lab' for m in members)
+                    or a.code != b.code or set(a.cohorts).intersection(b.cohorts)):
+                errs.append(f"Shared practical '{g}': use distinct cohorts of the same technical lab practical")
             if a.lecturer != b.lecturer:
                 errs.append(f"Shared practical '{g}': both halves need the same lecturer")
+            if a.required_lab and b.required_lab and a.required_lab != b.required_lab:
+                errs.append(f"Shared practical '{g}': choose the same lab for both bookings")
             if a.room_type != b.room_type:
                 errs.append(f"Shared practical '{g}': both halves need the same room type")
 
         if errs:
             shown = errs[:6] + ([f"...and {len(errs) - 6} more"] if len(errs) > 6 else [])
             raise ValueError("; ".join(shown))
+        # Resolve on load as well as import, before the coordinator opens Entered data.
+        colors = resolve_colors(self)
+        for session in self.sessions:
+            session.color = colors[session.code]
         return self
 
     @classmethod
@@ -174,10 +221,12 @@ def _free_hours(rules: Rules) -> list[int]:
     return [h for h in range(oh.start, oh.end) if not (lu.enabled and lu.start <= h < lu.end)]
 
 
-def _longest_block(rules: Rules) -> int:
+def _longest_block(rules: Rules, start=0, end=24) -> int:
     best = run = 0
     prev = None
     for h in _free_hours(rules):
+        if not start <= h < end:
+            continue
         run = run + 1 if prev is not None and h == prev + 1 else 1
         best, prev = max(best, run), h
     return best
@@ -255,7 +304,10 @@ def health(rules: Rules, ds: Dataset) -> dict:
                             "sessions": [s.id for s in affected]})
 
     for s in ds.sessions:
-        if s.hours > longest:
+        if s.time_window and s.hours > _longest_block(rules, *s.allowed_hours(rules)):
+            issue(f"{s.label}: the {s.hours}h session cannot fit in its time window ({s.time_window.replace('_', ' ')}).",
+                  "Widen the session time window or adjust the teaching and lunch hours.", [s], "hours", "lunch")
+        elif s.hours > longest:
             issue(
                 f"{s.label} needs {s.hours}h in one go, but the longest unbroken stretch "
                 f"in a day is {longest}h.",
@@ -265,7 +317,7 @@ def health(rules: Rules, ds: Dataset) -> dict:
     room_types = []
     for rtype, label in ROOM_TYPE_LABELS.items():
         rooms = [r for r in ds.rooms if r.type == rtype]
-        demand = sum(s.hours for s in ds.sessions if s.room_type == rtype)
+        demand = sum(s.booking_hours for s in ds.sessions if s.room_type == rtype)
         cap = sum(_room_hours(rules, r.name) for r in rooms)
         pct = _pct(demand, cap)
         room_types.append({"type": rtype, "label": label, "rooms": len(rooms),
@@ -274,6 +326,16 @@ def health(rules: Rules, ds: Dataset) -> dict:
             issue(f"{label}: {demand}h needed, {cap}h available.",
                   f"Add {demand - cap}h of room availability or register another suitable room.",
                   [s for s in ds.sessions if s.room_type == rtype], "add-room", "blocks")
+
+    for room in ds.rooms:
+        assigned = [s for s in ds.sessions if s.required_lab == room.name]
+        if not assigned:
+            continue
+        demand = sum(s.booking_hours for s in assigned)
+        available = _room_hours(rules, room.name)
+        if demand > available:
+            issue(f"{room.name}: {demand}h assigned, {available}h available.",
+                  "Choose another lab or switch some sessions to automatic assignment.", assigned, 'blocks')
 
     electives = defaultdict(list)
     for s in ds.sessions:
@@ -313,7 +375,7 @@ def health(rules: Rules, ds: Dataset) -> dict:
     names = {l.id: l.name for l in ds.lecturers}
     load = defaultdict(int)
     for s in ds.sessions:
-        load[s.lecturer] += s.hours
+        load[s.lecturer] += s.booking_hours
     lecturer_rows = sorted(
         ({"id": i, "name": names.get(i, i), "demand": d, "capacity": week, "pct": _pct(d, week)}
          for i, d in load.items()),
@@ -354,32 +416,47 @@ def health(rules: Rules, ds: Dataset) -> dict:
 
 
 def resolve_colors(ds: Dataset) -> dict[str, str]:
-    """One colour per course code. A colour set on any of the course's sessions
-    wins; otherwise the first palette colour not already used by another
-    course sharing a cohort (so neighbours in one timetable look different)."""
-    explicit: dict[str, str] = {}
-    order: list[str] = []
-    for sp in ds.sessions:
-        if sp.code not in order:
-            order.append(sp.code)
-        if sp.color and sp.code not in explicit:
-            explicit[sp.code] = sp.color.lower()
-    cohorts_of = defaultdict(set)
-    for sp in ds.sessions:
-        cohorts_of[sp.code].update(sp.cohorts)
+    """Allocate one colour per Course Unit or connected set of elective options."""
+    from collections import Counter
 
-    out = dict(explicit)
-    for code in order:
-        if code in out:
-            continue
-        taken = {c for other, c in out.items() if cohorts_of[other] & cohorts_of[code]}
-        free = [p for p in PALETTE if p not in taken]
-        if free:
-            out[code] = free[0]
-        else:  # more courses than colours in one cohort: reuse the least-used
-            use = {p: sum(1 for c in taken if c == p) for p in PALETTE}
-            out[code] = min(PALETTE, key=lambda p: use[p])
-    return out
+    # A Course Unit can connect distinct lecture and practical elective groups.
+    neighbours = defaultdict(set)
+    first_option = {}
+    for s in ds.sessions:
+        if s.elective_group:
+            first = first_option.setdefault(s.elective_group, s.code)
+            neighbours[first].add(s.code)
+            neighbours[s.code].add(first)
+
+    owner = {}
+    cohorts = defaultdict(set)
+    colors = {}
+    for s in ds.sessions:
+        if s.code not in owner:
+            pending = [s.code]
+            while pending:
+                code = pending.pop()
+                if code not in owner:
+                    owner[code] = s.code
+                    pending.extend(neighbours[code])
+        key = owner[s.code]
+        cohorts[key].update(s.cohorts)
+        if s.color:
+            colors.setdefault(key, s.color.lower())
+
+    # Reserve saved colours first. Reuse the least common colour across the
+    # attending cohorts, breaking ties by usage across the whole workbook.
+    usage = Counter()
+    by_cohort = defaultdict(Counter)
+    for key in sorted(cohorts, key=lambda k: k not in colors):
+        if key not in colors:
+            colors[key] = min(PALETTE, key=lambda c: (
+                sum(by_cohort[group][c] for group in cohorts[key]), usage[c]))
+        color = colors[key]
+        usage[color] += 1
+        for group in cohorts[key]:
+            by_cohort[group][color] += 1
+    return {code: colors[key] for code, key in owner.items()}
 
 
 def room_utilization(results, rules: Rules, ds: Dataset) -> list[dict]:

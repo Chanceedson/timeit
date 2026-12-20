@@ -21,7 +21,7 @@ Soft constraints (objective function -- minimized, not required):
 """
 
 from ortools.sat.python import cp_model
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from collections import defaultdict
 
 from .rules import Rules, WEIGHTS
@@ -47,8 +47,9 @@ class Session:
     assistants: list = field(default_factory=list)
     color: str = ""
     retaker_cohorts: list = field(default_factory=list)
-    link: str = None   # sessions sharing a link id are the two halves of a
-                       # shared practical
+    link: str = None
+    source_id: str = None  # editable session behind a generated booking
+    required_lab: str | None = None
 
     @property
     def label(self) -> str:
@@ -66,16 +67,31 @@ def dataset_to_inputs(ds):
     from .dataset import resolve_colors
     colors = resolve_colors(ds)
     rooms = {r.name: r.type for r in ds.rooms}
+    used_ids = {s.id for s in ds.sessions}
+    used_links = {s.shared_with for s in ds.sessions}
     out = []
     for sp in ds.sessions:
-        out.append(Session(
+        booking = Session(
             sid=sp.id, course=f"{sp.code}-{sp.name} ({sp.kind})", duration=sp.hours,
             room_type=sp.room_type, lecturer=sp.lecturer, cohorts=list(sp.cohorts),
-            slot=sp.elective_group, name=sp.name, kind=sp.kind,
+            slot=sp.elective_group, name=sp.name, kind=sp.kind, required_lab=sp.required_lab,
             co_lecturers=list(sp.co_lecturers), assistants=list(sp.assistants), link=sp.shared_with,
             color=(sp.color or colors[sp.code]).lower(),
             retaker_cohorts=list(sp.retaker_cohorts),
-        ))
+        )
+        if not sp.split_by_cohort:
+            out.append(booking)
+            continue
+        link = f"split:{sp.id}"
+        while link in used_links:
+            link += ":"
+        used_links.add(link)
+        for i, cohort in enumerate(sp.cohorts, 1):
+            sid = f"{sp.id}:{i}"
+            while sid in used_ids:
+                sid += ":"
+            used_ids.add(sid)
+            out.append(replace(booking, sid=sid, source_id=sp.id, cohorts=[cohort], link=link))
     return out, rooms, _pairs(out)
 
 
@@ -85,7 +101,31 @@ def _pairs(sess):
     for s in sess:
         if s.link:
             groups[s.link].append(s.sid)
-    return [tuple(v) for v in groups.values() if len(v) == 2]
+    # For three or more cohorts, constrain successive bookings in selection order.
+    return [pair for ids in groups.values() for pair in zip(ids, ids[1:])]
+
+
+def _successive_gaps(model, days):
+    """Sort variable weekdays without imposing any ordering on the input sessions."""
+    last = len(DAYS) - 1
+    if len(days) == 2:
+        gap = model.NewIntVar(0, last, 'spread_gap')
+        model.AddAbsEquality(gap, days[0] - days[1])
+        yield gap
+        return
+
+    # Insert each day into a sorted sequence of CP variables, retaining duplicates.
+    ordered = []
+    for day in days:
+        for i, earlier in enumerate(ordered):
+            low = model.NewIntVar(0, last, 'earlier_day')
+            high = model.NewIntVar(0, last, 'later_day')
+            model.AddMinEquality(low, [earlier, day])
+            model.Add(high == earlier + day - low)
+            ordered[i], day = low, high
+        ordered.append(day)
+    for a, b in zip(ordered, ordered[1:]):
+        yield b - a
 
 
 def build_and_solve(rules: Rules, dataset, time_limit: float = 30, *, diagnose=False):
@@ -110,6 +150,7 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30, *, diagnose=F
         eligible_rooms_by_type[rtype] = [r for r, t in ROOMS.items() if t == rtype]
 
     by_sid = {s.sid: s for s in sessions}
+    windows = {s.id: s.allowed_hours(rules) for s in dataset.sessions if s.time_window}
 
     # Elective slots: the first session in a slot owns the time variables;
     # the other options in that slot reuse them (one booking for the cohort,
@@ -145,7 +186,8 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30, *, diagnose=F
             if key not in assumptions:
                 assumptions[key] = (model.NewBoolVar(f"include_{s.sid}"), [])
             present, members = assumptions[key]
-            members.append(s.sid)
+            if (s.source_id or s.sid) not in members:
+                members.append(s.source_id or s.sid)
             presence[s.sid] = present
         rep = slot_rep.get(s.slot) if s.slot else None
         if rep and rep != s.sid:
@@ -179,11 +221,22 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30, *, diagnose=F
                 interval = model.NewIntervalVar(gstart, s.duration, gstart + s.duration, f"iv_{s.sid}")
             interval_vars[s.sid] = interval
 
+        # Apply every option's window to a shared elective slot, and to each split booking.
+        window = windows.get(s.source_id or s.sid)
+        if window:
+            guard = [present, resource(f"Time window for {s.label}")] if diagnose else []
+            model.Add(start >= window[0]).OnlyEnforceIf(guard)
+            model.Add(end <= window[1]).OnlyEnforceIf(guard)
+
         candidates = eligible_rooms_by_type[s.room_type]
         room_choice = model.NewIntVarFromDomain(
             cp_model.Domain.FromValues(range(-1 if diagnose else 0, len(candidates))), f"room_{s.sid}"
         )
         room_vars[s.sid] = room_choice
+        if s.required_lab:
+            # Keep room indices consistent across linked bookings and result decoding.
+            guard = [present, resource(f"Required lab: {s.required_lab}")] if diagnose else []
+            model.Add(room_choice == candidates.index(s.required_lab)).OnlyEnforceIf(guard)
         if diagnose:
             model.Add(room_choice >= 0).OnlyEnforceIf(present)
             model.Add(room_choice == -1).OnlyEnforceIf(present.Not())
@@ -247,7 +300,7 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30, *, diagnose=F
                 model.AddNoOverlap([interval_vars[sids[i]], interval_vars[sids[j]]])
 
     # ---- Hard constraint: split-practical pairing ----
-    for a_sid, b_sid in (SPLIT_PAIRS if rules.split_practicals.enabled else []):
+    for a_sid, b_sid in SPLIT_PAIRS:
         a, b = by_sid[a_sid], by_sid[b_sid]
         assert a.lecturer == b.lecturer
 
@@ -298,32 +351,28 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30, *, diagnose=F
     # =========================================================
     penalty_terms = []
 
-    # (a) spread a cohort's course sessions across >=2 days: penalize
-    #     same-day pairs within each (course, cohort) group.
+    # (a) Inclusive span: Monday to Tuesday is two days. Never wrap past Friday.
     course_cohort_groups = defaultdict(list)
-    split_sids = {sid for pair in SPLIT_PAIRS for sid in pair}
     for s in sessions:
         key_course = course_base(s.course)
         for c in s.cohorts:
             course_cohort_groups[(key_course, c)].append(s.sid)
 
-    spread_penalty_vars = []
-    for (key_course, cohort), sids in (course_cohort_groups.items() if rules.spread.enabled else []):
-        sids = sorted(set(sids))
-        if len(sids) < 2:
-            continue
-        for i in range(len(sids)):
-            for j in range(i + 1, len(sids)):
-                a_sid, b_sid = sids[i], sids[j]
-                # split-practical pairs already have their own hard rule;
-                # don't also penalize them under the generic spread logic
-                if (a_sid, b_sid) in SPLIT_PAIRS or (b_sid, a_sid) in SPLIT_PAIRS:
-                    continue
-                same_day_pen = model.NewBoolVar(f"spread_pen_{a_sid}_{b_sid}")
-                model.Add(day_vars[a_sid] == day_vars[b_sid]).OnlyEnforceIf(same_day_pen)
-                model.Add(day_vars[a_sid] != day_vars[b_sid]).OnlyEnforceIf(same_day_pen.Not())
-                spread_penalty_vars.append(same_day_pen)
-                penalty_terms.append((same_day_pen, WEIGHTS[rules.spread.weight]))
+    spread_gaps = []
+    target_gap = rules.spread.days - 1
+    if rules.spread.enabled:
+        for sids in course_cohort_groups.values():
+            days = [day_vars[sid] for sid in dict.fromkeys(sids)]
+            for gap in _successive_gaps(model, days):
+                # Indexed by elapsed weekdays. For a 3-day span prefer consecutive
+                # days to a longer gap; same-day stacking is always last.
+                costs = [6, 1, 0, 2, 3] if target_gap == 2 else [6, 0, 1, 2, 3]
+                index = model.NewIntVar(0, len(DAYS) - 1, 'spread_gap_index')
+                model.Add(index == gap)
+                cost = model.NewIntVar(0, max(costs), 'spread_cost')
+                model.AddElement(index, costs, cost)
+                penalty_terms.append((cost, WEIGHTS[rules.spread.weight]))
+                spread_gaps.append(gap)
 
     # (b) Math courses preferably within 09:00-13:00
     math_violation_vars = []
@@ -402,8 +451,10 @@ def build_and_solve(rules: Rules, dataset, time_limit: float = 30, *, diagnose=F
     soft_report = {
         "status": "OPTIMAL" if status == cp_model.OPTIMAL else "FEASIBLE",
         "objective": solver.ObjectiveValue(),
-        "spread_violations": sum(solver.Value(v) for v in spread_penalty_vars),
-        "spread_pairs_total": len(spread_penalty_vars),
+        "spread_days": rules.spread.days,
+        "spread_fallbacks": sum(solver.Value(gap) == 1 for gap in spread_gaps) if target_gap == 2 else 0,
+        "spread_violations": sum(solver.Value(gap) != target_gap for gap in spread_gaps),
+        "spread_pairs_total": len(spread_gaps),
         "elective_slots": len(slot_rep),
         "math_violations": sum(solver.Value(v) for v in math_violation_vars),
         "math_sessions_total": len(math_violation_vars),
@@ -442,8 +493,6 @@ def verify_no_conflicts(results):
 
 
 def verify_split_pairs(results, rules: Rules):
-    if not rules.split_practicals.enabled:
-        return []
     LUNCH_ON = rules.lunch.enabled
     LUNCH_START, LUNCH_END = rules.lunch.start, rules.lunch.end
     by_sid = {r[0].sid: r for r in results}
@@ -465,8 +514,8 @@ def verify_split_pairs(results, rules: Rules):
     return problems
 
 
-def retaker_clashes(results):
-    """Independent list of remaining retaker clashes in a solved timetable."""
+def retaker_clash_details(results):
+    """Report each affected cohort, even when several share the conflicting class."""
     by_cohort = defaultdict(list)
     for r in results:
         for c in r[0].cohorts:
@@ -477,12 +526,24 @@ def retaker_clashes(results):
             for t, d2, st2, en2, _r in by_cohort.get(rc, []):
                 if t.sid == s.sid or set(s.cohorts) & set(t.cohorts) or (s.slot and s.slot == t.slot):
                     continue
-                key = frozenset((s.sid, t.sid))
+                key = (s.sid, t.sid, rc)
                 if day == d2 and st < en2 and st2 < en and key not in seen:
                     seen.add(key)
-                    out.append(f"{s.label}: retakers from {rc} also have {t.label} on {day} "
-                               f"({st:02d}:00-{en:02d}:00 and {st2:02d}:00-{en2:02d}:00)")
-    return out
+                    out.append({
+                        'session_id': s.source_id or s.sid, 'retaken': s.label,
+                        'cohort': rc, 'conflicting': t.label, 'day': day,
+                        'start': max(st, st2), 'end': min(en, en2),
+                    })
+    return sorted(out, key=lambda row: (DAY_IDX[row['day']], row['start'], row['cohort']))
+
+
+def retaker_clashes(results):
+    return [format_retaker_clash(row) for row in retaker_clash_details(results)]
+
+
+def format_retaker_clash(row):
+    return (f"{row['retaken']}: retakers from {row['cohort']} also have {row['conflicting']} "
+            f"on {row['day']} (overlap {row['start']:02d}:00-{row['end']:02d}:00)")
 
 
 def verify_rules(results, rules: Rules):

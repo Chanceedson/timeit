@@ -1,5 +1,5 @@
 ﻿# SET Year 1 - first draft, exported from the old spreadsheet
-Code;Course Title;Kind;Hrs;Room;Lecturer Initials;Assistant;Classes;Shared;Required;Required Practical;Colour;Notes
+Course Unit Code *;Course Unit Name *;Session Type *;Duration of This Session (Hours) *;Room Type *;Main Lecturer (Initials) *;Teaching Assistants (Initials);Cohorts Taking This Course Unit *;Linked Practical Reference;Total Hours Required Per Week;Practical Hours Required Per Week;Timetable Colour;Notes
 EEE1104;Electric Circuit Theory;Lecture;1 hr;Lecture room;sh;;EEE-Y1, ECE-Y1;;5;3;A8D08D;check with HoD
 EEE1104;;Lecture;1 hr;Lecture room;SH;;eee-y1, ece-y1;;;;;
 EEE1104;;Lab;3 hrs;Technical Lab;SH;PO, OEM;EEE-Y1;CT practical;;;;EEE practical

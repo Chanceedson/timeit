@@ -1,8 +1,11 @@
 from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, Protection
+from textwrap import wrap
 from openpyxl.utils import get_column_letter
 
+from collections import defaultdict
 from io import BytesIO
+import re
 
 from .dataset import room_utilization
 from .rules import Rules
@@ -24,7 +27,7 @@ def _staff_label(s):
         parts.append("Co: " + ", ".join(s.co_lecturers))
     if s.assistants:
         parts.append("TA: " + ", ".join(s.assistants))
-    return " · ".join(parts)
+    return "; ".join(parts)
 
 
 def _single_label(s, room):
@@ -48,12 +51,35 @@ def cohorts_from_results(results):
     return sorted(cohorts)
 
 
+def cohort_blocks(cohort, results, color_map):
+    """One printable block per time slot, with elective alternatives together."""
+    groups = defaultdict(list)
+    for s, day, start, end, room in results:
+        if cohort in s.cohorts:
+            groups[day, start, end].append((s, room))
+    for (day, start, end), items in groups.items():
+        items.sort(key=lambda item: item[0].course)
+        staff = {p for s, _ in items for p in [s.lecturer, *s.co_lecturers, *s.assistants]}
+        first, room = items[0]
+        if len(items) == 1:
+            label = _single_label(first, room)
+        else:
+            label = 'ELECTIVE - choose one:\n' + '\n'.join(
+                f"- {s.course.split('-')[0]} {s.name or s.course} ({room}) {_staff_label(s)}" for s, room in items)
+        fill = (first.color or '').lstrip('#').upper() or course_color(first.course, color_map)
+        yield day, start, end, label, fill, staff, len(items) > 1
+
+
 def build_sheet(wb, cohort, results, color_map, rules, names):
     DAY_START, DAY_END = rules.operating_hours.start, rules.operating_hours.end
-    ws = wb.create_sheet(title=cohort[:31])
+    title = re.sub(r'[\\/*?:\[\]]', '_', cohort)[:31].strip("'") or 'Cohort'
+    ws = wb.create_sheet(title=title)
+    ws.oddHeader.center.text = cohort.replace('&', '&&') + ' weekly timetable'
+    ws.oddHeader.center.size = 18
+    ws.row_dimensions[1].height = 30
     hours = list(range(DAY_START, DAY_END))
 
-    ws.cell(row=1, column=1, value="Day / Time").font = Font(bold=True, color="FFFFFF")
+    ws.cell(row=1, column=1, value="Day / Time").font = Font(size=14, bold=True, color="FFFFFF")
     ws.cell(row=1, column=1).fill = PatternFill("solid", fgColor="1F3864")
     ws.cell(row=1, column=1).alignment = Alignment(horizontal="center", vertical="center")
     ws.cell(row=1, column=1).border = BORDER
@@ -61,7 +87,7 @@ def build_sheet(wb, cohort, results, color_map, rules, names):
     for i, h in enumerate(hours):
         col = i + 2
         c = ws.cell(row=1, column=col, value=f"{h:02d}:00-{h+1:02d}:00")
-        c.font = Font(bold=True, color="FFFFFF")
+        c.font = Font(size=14, bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="1F3864")
         c.alignment = Alignment(horizontal="center", vertical="center")
         c.border = BORDER
@@ -74,7 +100,8 @@ def build_sheet(wb, cohort, results, color_map, rules, names):
     day_row = {d: i + 2 for i, d in enumerate(DAYS)}
     for d, r in day_row.items():
         c = ws.cell(row=r, column=1, value=d)
-        c.font = Font(bold=True)
+        c.font = Font(size=15, bold=True)
+        ws.row_dimensions[r].height = 98
         c.alignment = Alignment(horizontal="center", vertical="center")
         c.border = BORDER
         for i in range(len(hours)):
@@ -87,87 +114,75 @@ def build_sheet(wb, cohort, results, color_map, rules, names):
                         end_row=day_row["Fri"], end_column=lunch_last)
         lc = ws.cell(row=day_row["Mon"], column=lunch_col)
         lc.fill = PatternFill("solid", fgColor="595959")
-        lc.font = Font(bold=True, color="FFFFFF")
+        lc.font = Font(size=18, bold=True, color="FFFFFF")
         lc.alignment = Alignment(horizontal="center", vertical="center",
                                  textRotation=90 if lunch_last == lunch_col else 0)
 
     used_lecturers = set()
-    # Cells already filled this pass (so overlapping elective alternatives
-    # placed in the same day/time don't try to merge into the same cell)
-    occupied = {}
-
-    # group sessions by (day, start) so same-slot electives render side-by-side
-    from collections import defaultdict
-    slot_groups = defaultdict(list)
-    for s, day, start, end, room in results:
-        if cohort not in s.cohorts:
-            continue
-        slot_groups[(day, start, end)].append((s, room))
-
-    for (day, start, end), items in slot_groups.items():
+    for day, start, end, label, fill, staff, elective in cohort_blocks(cohort, results, color_map):
         r = day_row[day]
         start_col = hours.index(start) + 2
         end_col = hours.index(end - 1) + 2
 
-        for s, room in items:
-            used_lecturers.update([s.lecturer, *s.co_lecturers, *s.assistants])
+        used_lecturers.update(staff)
 
-        if len(items) == 1:
-            s, room = items[0]
-            label = _single_label(s, room)
-            fill = (s.color or "").lstrip("#").upper() or course_color(s.course, color_map)
-        else:
-            # Elective slot: ONE block for the cohort, options listed inside
-            # (a student attends exactly one), like the published timetable.
-            lines = ["ELECTIVE - choose one:"]
-            for s, room in sorted(items, key=lambda it: it[0].course):
-                lines.append(f"- {s.course.split('-')[0]} {s.name or s.course} ({room}) {_staff_label(s)}")
-            label = "\n".join(lines)
-            fill = (sorted(items, key=lambda it: it[0].course)[0][0].color or "#d0cece").lstrip("#").upper()
-
-        width = 15 * (end_col - start_col + 1)
-        lines_needed = sum(1 + len(line) // width for line in label.splitlines())
-        ws.row_dimensions[r].height = min(409, max(ws.row_dimensions[r].height or 78, lines_needed * 13))
+        width = 14 * (end_col - start_col + 1)
+        lines_needed = sum(len(wrap(line, width)) for line in label.splitlines())
+        ws.row_dimensions[r].height = min(409, max(ws.row_dimensions[r].height, lines_needed * 19 + 6))
         cell = ws.cell(row=r, column=start_col, value=label)
         if end_col > start_col:
             ws.merge_cells(start_row=r, start_column=start_col, end_row=r, end_column=end_col)
         cell.fill = PatternFill("solid", fgColor=fill)
-        cell.font = Font(size=8 if len(items) > 1 else 9, bold=len(items) == 1)
+        cell.font = Font(size=13 if elective else 14, bold=not elective)
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         for col in range(start_col, end_col + 1):
             ws.cell(row=r, column=col).border = BORDER
 
-    ws.column_dimensions["A"].width = 12
+    ws.column_dimensions["A"].width = 16
     for i in range(len(hours)):
-        ws.column_dimensions[get_column_letter(i + 2)].width = 16
-    for r in day_row.values():
-        if not ws.row_dimensions[r].height:
-            ws.row_dimensions[r].height = 78
+        ws.column_dimensions[get_column_letter(i + 2)].width = 21
 
-    key_start = max(day_row.values()) + 3
+    key_start = max(day_row.values()) + 2
     hdr = ws.cell(row=key_start, column=1, value="KEY OF TEACHING STAFF (this cohort)")
-    hdr.font = Font(bold=True, size=11, color="1F3864")
+    hdr.font = Font(bold=True, size=15, color="1F3864")
+    ws.row_dimensions[key_start].height = 24
     ws.merge_cells(start_row=key_start, start_column=1, end_row=key_start, end_column=4)
 
-    r = key_start + 1
-    for initials in sorted(used_lecturers):
+    # Use the full page width so the staff key doesn't shrink the printed grid.
+    columns = max(1, (len(hours) + 1) // 4)
+    for i, initials in enumerate(sorted(used_lecturers)):
+        r = key_start + 1 + i // columns
+        col = 1 + (i % columns) * 4
         name = names.get(initials, "Unknown")
-        ic = ws.cell(row=r, column=1, value=initials)
-        ic.font = Font(bold=True)
+        ws.row_dimensions[r].height = max(ws.row_dimensions[r].height or 22, 19 * len(wrap(name, 43)))
+        ic = ws.cell(row=r, column=col, value=initials)
+        ic.font = Font(size=13, bold=True)
+        ic.alignment = Alignment(shrink_to_fit=True)
         ic.border = BORDER
-        nc = ws.cell(row=r, column=2, value=name)
+        nc = ws.cell(row=r, column=col + 1, value=name)
+        nc.font = Font(size=13)
+        nc.alignment = Alignment(wrap_text=True)
         nc.border = BORDER
-        ws.merge_cells(start_row=r, start_column=2, end_row=r, end_column=4)
-        r += 1
+        ws.merge_cells(start_row=r, start_column=col + 1, end_row=r, end_column=col + 3)
 
     ws.freeze_panes = "B2"
+    ws.page_setup.fitToHeight = 1
+    ws.page_margins.top = 0.65
+    ws.page_margins.header = 0.2
+
+
+def prepare_for_print(ws):
+    unlocked = Protection(locked=False)
+    for row in ws:
+        for cell in row:
+            cell.protection = unlocked
+    ws.page_setup.paperSize = ws.PAPERSIZE_A3
+    ws.print_options.horizontalCentered = True
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
-    ws.page_setup.fitToHeight = 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_margins.left = 0.3
     ws.page_margins.right = 0.3
-    ws.page_margins.top = 0.4
     ws.page_margins.bottom = 0.4
 
 
@@ -209,15 +224,30 @@ def build_utilization_sheet(wb, util):
         ws.column_dimensions[col].width = w
 
 
-def build_workbook_bytes(results, rules: Rules, dataset) -> bytes:
+def build_workbook_bytes(results, rules: Rules, dataset, cohort=None) -> bytes:
     names = {l.id: l.name for l in dataset.lecturers}
     wb = Workbook()
     wb.remove(wb.active)
     color_map = {}
-    for cohort in cohorts_from_results(results):
+    if cohort is not None:
         build_sheet(wb, cohort, results, color_map, rules, names)
-    build_utilization_sheet(wb, room_utilization(results, rules, dataset))
-    build_staff_key_sheet(wb, names)
+    else:
+        for group in cohorts_from_results(results):
+            build_sheet(wb, group, results, color_map, rules, names)
+        build_utilization_sheet(wb, room_utilization(results, rules, dataset))
+        build_staff_key_sheet(wb, names)
+        for ws in wb.worksheets[-2:]:
+            ws.page_setup.fitToHeight = 0
+            ws.print_title_rows = '1:1'
+            for dim in ws.column_dimensions.values():
+                dim.width *= 1.35
+            for row in ws:
+                header = row[0].row == 1
+                ws.row_dimensions[row[0].row].height = 40 if header else 24
+                for cell in row:
+                    cell.font = Font(size=14, bold=header, color='FFFFFF' if header else '000000')
+    for ws in wb:
+        prepare_for_print(ws)
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()

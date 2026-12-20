@@ -9,7 +9,10 @@ import { SaveFeedback } from "./Autosave";
 import { Diagnostics } from "./Diagnostics";
 import "./styles.css";
 
+import { watchLocalBuild } from "./autoRefresh";
+
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } } });
+watchLocalBuild(queryClient);
 
 const rootRoute = createRootRoute({
   component: () => (

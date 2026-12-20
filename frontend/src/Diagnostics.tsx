@@ -1,12 +1,40 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { api, ROOM_TYPES, type Diagnostic, type Schedule } from "./api";
+import { api, ROOM_TYPES, type Diagnostic, type RetakerClash, type Schedule } from "./api";
 import { GenerateButton, usePending } from "./Autosave";
 
 const destinations: Record<string, string> = {
   hours: "Edit teaching hours", lunch: "Edit lunch break", blocks: "Edit room availability",
-  pairs: "Edit linked practicals", "add-room": "Add room", "add-course": "Add course", courses: "Edit courses",
+  "add-room": "Add room", "add-course": "Add course unit", courses: "Edit course units",
 };
+
+const hour = (value: number) => `${String(value).padStart(2, "0")}:00`;
+
+function RetakerWarnings({ rows }: { rows: RetakerClash[] }) {
+  return <section className="card retaker-warnings">
+    <h3 id="retaker-heading">Retaker clashes ({rows.length})</h3>
+    {!rows.length ? <p>No retaker clashes detected.</p> : <>
+      <p className="note">Warning: these sessions overlap for retakers. You can still use this timetable.</p>
+      <div className="retaker-table" role="region" aria-labelledby="retaker-heading" tabIndex={0}>
+        <table aria-labelledby="retaker-heading">
+          <thead><tr>
+            <th scope="col">Retaken course unit</th><th scope="col">Affected cohort</th>
+            <th scope="col">Conflicting course unit</th><th scope="col">Day</th><th scope="col">Overlap</th>
+          </tr></thead>
+          <tbody>{rows.map((row, i) => <tr key={i}>
+            <th scope="row">{row.retaken}<br />
+              <Link to="/" hash={"session-" + encodeURIComponent(row.session_id)} aria-label={`Edit ${row.retaken}`}>Edit course unit</Link>
+            </th>
+            <td data-label="Affected cohort">{row.cohort}</td>
+            <td data-label="Conflicting course unit">{row.conflicting}</td>
+            <td data-label="Day">{row.day}</td>
+            <td data-label="Overlap"><strong>{hour(row.start)}–{hour(row.end)}</strong></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </>}
+  </section>;
+}
 
 export function Diagnostics() {
   const pending = usePending();
@@ -26,7 +54,7 @@ export function Diagnostics() {
     {pending.rules || pending.dataset ? <p>Finish saving your changes to check the current timetable.</p>
       : dataset.error || health.error ? <p role="alert">{(dataset.error ?? health.error)?.message}</p>
       : !draft || (!schedule && !health.data) ? <p role="status">Checking requirements…</p>
-      : !draft.sessions.length ? <p>Add a weekly session to begin. <Link to="/" hash="add-course">Add course</Link></p>
+      : !draft.sessions.length ? <p>Add a weekly session to begin. <Link to="/" hash="add-course">Add course unit</Link></p>
       : issues.length ? <>
         <h3>{unknown ? "Search inconclusive" : invalid ? "Model error" : "Scheduling conflicts"}</h3>
         {issues.map((issue, i) => <section className="card diagnostic" key={i}>
@@ -55,7 +83,10 @@ export function Diagnostics() {
             </Link>;
           })}</div>
         </section>)}
-      </> : <p>{schedule ? "A timetable was generated." : "Capacity and weekly hours pass the initial checks. Generate the timetable to test all scheduling rules."}</p>}
+      </> : <p>{schedule ? "A timetable was generated." : "Initial checks passed. The weekly workload fits within the available teaching hours, and each room type is available for enough hours. Generate the timetable to check for scheduling conflicts."}</p>}
+    {!pending.rules && !pending.dataset && schedule?.retaker_clash_details &&
+      (schedule.status === "OPTIMAL" || schedule.status === "FEASIBLE") &&
+      <RetakerWarnings rows={schedule.retaker_clash_details} />}
     {health.data?.warnings.map(w => <p className="note" key={w}>{w}</p>)}
   </div>;
 }

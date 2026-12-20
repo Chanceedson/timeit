@@ -46,6 +46,36 @@ def test_weekly_hours(empty_client, total, practical, theory, lab, valid):
     assert rows[0]["checked"] == (total is not None or practical is not None)
 
 
+def test_cohort_downloads_include_shared_but_not_other_bookings(empty_client):
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from pypdf import PdfReader
+
+    data = course()
+    data['lecturers'].append({'id': 'XY', 'name': 'Other Staff'})
+    data['sessions'][1].update(code='XX999', name='Other Course', cohorts=['EEE-Y1'], lecturer='XY')
+    empty_client.put('/api/dataset', json=data).raise_for_status()
+    params = {'cohort': 'ECE-Y1'}
+    assert empty_client.get('/api/export.pdf', params=params).status_code == 409
+    result = empty_client.post('/api/generate').json()
+    assert result['status'] in ('OPTIMAL', 'FEASIBLE')
+    for ext in ('xlsx', 'pdf'):
+        url = f'/api/export.{ext}'
+        assert empty_client.get(url, params={'cohort': 'missing'}).status_code == 404
+        response = empty_client.get(url, params=params)
+        assert f'ECE-Y1.{ext}' in response.headers['content-disposition']
+        if ext == 'xlsx':
+            wb = load_workbook(BytesIO(response.content))
+            assert wb.sheetnames == ['ECE-Y1']
+            text = ' '.join(str(c.value) for row in wb.active for c in row)
+        else:
+            pdf = PdfReader(BytesIO(response.content))
+            text = ' '.join(page.extract_text() for page in pdf.pages)
+            assert 'ECE-Y1' in text
+        assert 'DL101' in text and 'Jane' in text and 'Alex' in text
+        assert 'XX999' not in text and 'Other Staff' not in text
+
+
 def test_shared_lab_and_export(empty_client):
     data = course(3, 3, 0, 3)
     empty_client.put("/api/dataset", json=data).raise_for_status()
@@ -134,7 +164,7 @@ def test_ordered_teaching_team_and_parallel_electives(empty_client):
     assert row["co_lecturers"] == ["EF", "CD"] and row["assistants"] == ["AB"]
     assert sorted(l["demand"] for l in result["health"]["lecturers"]) == [2, 2, 2]
     sheet = load_workbook(BytesIO(empty_client.get("/api/export.xlsx").content))["ECE-Y1"]
-    assert any("Co: EF, CD · TA: AB" in str(c.value) for r in sheet for c in r)
+    assert any("Co: EF, CD; TA: AB" in str(c.value) for r in sheet for c in r)
 
     binary = empty_client.get("/api/dataset/export.xlsx").content
     archive = ZipFile(BytesIO(empty_client.get("/api/dataset/export-csv.zip").content))
