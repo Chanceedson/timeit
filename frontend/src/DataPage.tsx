@@ -239,7 +239,12 @@ function SessionsTab({ draft, edit, rules, openLabs }: { draft: Dataset; edit: E
   // Session IDs survive course renames; tracking the whole group also handles deleting its first row.
   const [labsOnly, setLabsOnly] = useState(openLabs);
   const labSessions = draft.sessions.filter(s => s.room_type === 'technical_lab');
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(openLabs ? labSessions.map(s => s.id) : []));
+  const [expanded, setExpanded] = useState<Set<string>>(() => {
+    const target = location.hash.slice(1);
+    return new Set(draft.sessions.filter(s => (openLabs && s.room_type === 'technical_lab') ||
+      [s.id, encodeURIComponent(s.id)].some(id => target === `session-${id}`) ||
+      [s.code, encodeURIComponent(s.code)].some(code => target === `course:${code}`)).map(s => s.id));
+  });
   const isOpen = (group: { sessions: SessionSpec[] }) => group.sessions.some(s => expanded.has(s.id));
   function setOpen(sessions: SessionSpec[], open: boolean) {
     setExpanded(previous => {
@@ -355,6 +360,7 @@ function SessionsTab({ draft, edit, rules, openLabs }: { draft: Dataset; edit: E
               if (e.target === e.currentTarget) setOpen(g.sessions, e.currentTarget.open);
             }}>
             <summary aria-label={`Course unit details for ${g.code} ${g.name}`} title="Show or hide course unit details" />
+            {isOpen(g) && <>
             <WeeklyHours rows={perCohort} total={req} practical={reqPrac} change={setReq} />
 
             <RetakerCohorts id={retakerId} cohorts={draft.cohorts} attending={g.sessions.flatMap(s => s.cohorts)}
@@ -383,6 +389,7 @@ function SessionsTab({ draft, edit, rules, openLabs }: { draft: Dataset; edit: E
                 });
               }}>Remove course unit</button>
             </div>
+            </>}
             </details>
           </section>
         );

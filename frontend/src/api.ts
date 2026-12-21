@@ -201,6 +201,7 @@ export interface SampleInfo { id: string; label: string; description: string; av
 export interface FormatGuide { tables: Record<string, { column: string; required: boolean; help: string }[]>; notes: string[] }
 
 export const api = {
+  schedule: () => req<Schedule | null>("/api/schedule"),
   meta: () => req<Meta>("/api/meta"),
   rules: () => req<Rules>("/api/rules"),
   saveRules: (r: Rules) => req<Rules>("/api/rules", json("PUT", r)),

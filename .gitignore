@@ -1,4 +1,9 @@
 .venv/
+.env
+.env.*
+!.env.example
+.neon
+/node_modules/
 __pycache__/
 frontend/node_modules/
 data/rules.json

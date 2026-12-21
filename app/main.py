@@ -15,13 +15,15 @@ from tempfile import NamedTemporaryFile
 from fastapi import APIRouter, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
 
-from . import dataio
+from dataclasses import asdict
+from fastapi.encoders import jsonable_encoder
+from . import dataio, workspaces
 from .dataset import ROOM_TYPE_LABELS, Dataset, health, room_utilization
 from .excel import build_workbook_bytes
 from .pdf import build_cohort_pdf
 from .rules import WEIGHTS, Rules
 from .solver import (
-    DAYS, build_and_solve, sessions_as_dicts,
+    DAYS, Session, build_and_solve, sessions_as_dicts,
     format_retaker_clash, retaker_clash_details, verify_no_conflicts, verify_rules, verify_split_pairs,
 )
 
@@ -31,6 +33,7 @@ DATASET_PATH = ROOT / "data" / "dataset.json"
 FRONTEND_DIST = ROOT / "frontend" / "dist"
 
 app = FastAPI(title="Academic Timetable Workbench")
+app.middleware('http')(workspaces.identify)
 api = APIRouter(prefix="/api", tags=["timetable"])
 
 # Single-user prototype: keep the latest schedule in memory for export.
@@ -39,18 +42,32 @@ _lock = Lock()
 
 
 def load_rules() -> Rules:
+    if workspaces.current.get():
+        return Rules.model_validate(workspaces.read()[1] or {})
     if RULES_PATH.exists():
         return Rules.model_validate_json(RULES_PATH.read_text(encoding="utf-8"))
     return Rules()
 
 
 def load_dataset() -> Dataset:
+    if workspaces.current.get():
+        return _dataset(workspaces.read()[0])
     if DATASET_PATH.exists():
         return Dataset.model_validate_json(DATASET_PATH.read_text(encoding="utf-8"))
     return Dataset(lecturers=[], rooms=[], cohorts=[], sessions=[])
 
 
+def _dataset(raw):
+    return Dataset.model_validate(raw) if raw else Dataset(lecturers=[], rooms=[], cohorts=[], sessions=[])
+
+
 def _write(path: Path, model) -> None:
+    if workspaces.current.get():
+        if path == DATASET_PATH:
+            workspaces.save(dataset=model)
+        else:
+            workspaces.save(rules=model)
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile("w", dir=path.parent, delete=False, encoding="utf-8") as tmp:
         tmp.write(model.model_dump_json(indent=2))
@@ -201,19 +218,22 @@ def load_sample(sample_id: str):
     report, new_ds = dataio.import_files([(path.name, path.read_bytes())], load_dataset(), rules)
     if new_ds is None:
         raise HTTPException(422, "The sample file could not be loaded: " + "; ".join(e["message"] for e in report["errors"][:3]))
-    _write(DATASET_PATH, new_ds)
-    _write(RULES_PATH, Rules.default())
+    if workspaces.current.get():
+        workspaces.save(new_ds, Rules.default())
+    else:
+        _write(DATASET_PATH, new_ds)
+        _write(RULES_PATH, Rules.default())
     report["applied"] = True
     return report
 
 
 @api.post("/upload")
-async def upload(files: list[UploadFile] = File(...), apply: bool = False):
+def upload(files: list[UploadFile] = File(...), apply: bool = False):
     """Check an .xlsx workbook or a set of .csv files. With apply=true and no
     errors the data is saved; otherwise nothing changes."""
     blobs = []
     for f in files:
-        data = await f.read()
+        data = f.file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
             raise HTTPException(413, f"{f.filename} is larger than 5 MB")
         blobs.append((f.filename or "upload", data))
@@ -229,7 +249,11 @@ async def upload(files: list[UploadFile] = File(...), apply: bool = False):
 def generate(time_limit: float = 20):
     """Solve with the saved rules and data. Plain `def`, so FastAPI runs it in
     a worker thread and the event loop stays free during the solve."""
-    rules, ds = load_rules(), load_dataset()
+    if workspaces.current.get():
+        raw, settings, revision = workspaces.read()
+        rules, ds = Rules.model_validate(settings or {}), _dataset(raw)
+    else:
+        rules, ds = load_rules(), load_dataset()
     h = health(rules, ds)
 
     def failure(status, diagnostics):
@@ -292,11 +316,8 @@ def generate(time_limit: float = 20):
                 targets.append("courses")
         return failure(status, [{"message": message, "fix": fix, "targets": targets, "sessions": ids}])
 
-    with _lock:
-        _last["results"], _last["rules"], _last["dataset"] = results, rules, ds
-
     retaker_warnings = retaker_clash_details(results)
-    return {
+    response = {
         "status": report["status"],
         "report": report,
         "checks": {
@@ -314,11 +335,32 @@ def generate(time_limit: float = 20):
         "retaker_clashes": [format_retaker_clash(row) for row in retaker_warnings],
         "retaker_clash_details": retaker_warnings,
     }
+    if workspaces.current.get():
+        rows = [[asdict(s), *booking] for s, *booking in results]
+        workspaces.save_schedule(revision, jsonable_encoder({'response': response, 'rows': rows}))
+    else:
+        with _lock:
+            _last.update(results=results, rules=rules, dataset=ds, response=response)
+    return response
+
+
+@api.get('/schedule')
+def schedule():
+    if workspaces.current.get():
+        snapshot, _, _ = workspaces.snapshot()
+        return snapshot and snapshot['response']
+    with _lock:
+        return _last.get('response')
 
 
 def _export_snapshot(cohort):
-    with _lock:
-        results, rules, ds = _last.get("results"), _last.get("rules"), _last.get("dataset")
+    if workspaces.current.get():
+        snapshot, raw, settings = workspaces.snapshot()
+        results = snapshot and [(Session(**s), *booking) for s, *booking in snapshot['rows']]
+        rules, ds = Rules.model_validate(settings or {}), _dataset(raw)
+    else:
+        with _lock:
+            results, rules, ds = _last.get("results"), _last.get("rules"), _last.get("dataset")
     if results is None:
         raise HTTPException(409, "Generate a timetable first")
     if cohort is not None and cohort not in ds.cohorts:

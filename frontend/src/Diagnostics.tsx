@@ -38,7 +38,7 @@ function RetakerWarnings({ rows }: { rows: RetakerClash[] }) {
 
 export function Diagnostics() {
   const pending = usePending();
-  const { data: schedule } = useQuery<Schedule | null>({ queryKey: ["schedule"], enabled: false });
+  const { data: schedule } = useQuery<Schedule | null>({ queryKey: ["schedule"], queryFn: api.schedule, staleTime: Infinity });
   const dataset = useQuery({ queryKey: ["dataset"], queryFn: api.dataset });
   const { data: rules } = useQuery({ queryKey: ["rules"], queryFn: api.rules });
   const draft = pending.dataset ?? dataset.data;

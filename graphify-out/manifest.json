@@ -30,9 +30,9 @@
     "semantic_hash": ""
   },
   "app/main.py": {
-    "mtime": 1797744198.9529057,
-    "seen": 1797744254.408407,
-    "ast_hash": "fb2c9b6a66293d8eb85671b1b09d19f9",
+    "mtime": 1797879697.033123,
+    "seen": 1797879923.2056978,
+    "ast_hash": "f9bc3676dfc70a7e00b28df3120a0555",
     "semantic_hash": ""
   },
   "app/rules.py": {
@@ -78,9 +78,9 @@
     "semantic_hash": ""
   },
   "frontend/src/DataPage.tsx": {
-    "mtime": 1797774213.7805533,
-    "seen": 1797774303.1510005,
-    "ast_hash": "bcda2c56181e166f8c03effde0dd49ad",
+    "mtime": 1797880071.8120606,
+    "seen": 1797880265.021889,
+    "ast_hash": "e33e4063d2ef575fe5c8eebbcf73e0cf",
     "semantic_hash": ""
   },
   "frontend/src/DeleteResource.tsx": {
@@ -90,9 +90,9 @@
     "semantic_hash": ""
   },
   "frontend/src/Diagnostics.tsx": {
-    "mtime": 1797709411.3617337,
-    "seen": 1797709429.1416833,
-    "ast_hash": "f1613f4e7540308fb3c94a5813327671",
+    "mtime": 1797879612.496452,
+    "seen": 1797879923.2056978,
+    "ast_hash": "907c3b3acd1219419727dde77e9805f2",
     "semantic_hash": ""
   },
   "frontend/src/EntryForm.tsx": {
@@ -126,9 +126,9 @@
     "semantic_hash": ""
   },
   "frontend/src/TimetablePage.tsx": {
-    "mtime": 1797772133.8485403,
-    "seen": 1797772152.1932933,
-    "ast_hash": "47ac50902a465ccd1e226b5de0a38e11",
+    "mtime": 1797879612.4944544,
+    "seen": 1797879923.2056978,
+    "ast_hash": "61cf023a8c9533dc7b9eb39133bf0d14",
     "semantic_hash": ""
   },
   "frontend/src/WeeklyHours.tsx": {
@@ -138,9 +138,9 @@
     "semantic_hash": ""
   },
   "frontend/src/api.ts": {
-    "mtime": 1797762455.049066,
-    "seen": 1797770342.0146434,
-    "ast_hash": "c7b3bc3f8387b7e2089873dae735a599",
+    "mtime": 1797879612.4884346,
+    "seen": 1797879923.2056978,
+    "ast_hash": "f92f2c60b0eb82f0ce2a61b58b1ae07f",
     "semantic_hash": ""
   },
   "frontend/src/main.tsx": {
@@ -168,15 +168,15 @@
     "semantic_hash": ""
   },
   "pyproject.toml": {
-    "mtime": 1797712376.911708,
-    "seen": 1797712577.9179344,
-    "ast_hash": "e51963adf635e3a010146f743d33c77c",
+    "mtime": 1797879499.724851,
+    "seen": 1797879923.2056978,
+    "ast_hash": "8ac7ceb5dbf23a619cfb55489a0071c2",
     "semantic_hash": ""
   },
   "tests/conftest.py": {
-    "mtime": 1797333286.444378,
-    "seen": 1797683954.2754495,
-    "ast_hash": "5ad844f0aa4f90734f16d65bd0a38727",
+    "mtime": 1797879697.039154,
+    "seen": 1797879923.2056978,
+    "ast_hash": "e853b8a17b79a4ca0c3d5655d0796c40",
     "semantic_hash": ""
   },
   "tests/test_import_pipeline.py": {
@@ -192,9 +192,9 @@
     "semantic_hash": ""
   },
   "tests/workbench-ui.cjs": {
-    "mtime": 1797779263.598908,
-    "seen": 1797779278.9852884,
-    "ast_hash": "998eea42642098add284a90dad005410",
+    "mtime": 1797880071.8182645,
+    "seen": 1797880265.021889,
+    "ast_hash": "9945bd5e8c5360cbbee039354aa11935",
     "semantic_hash": ""
   },
   "tools/make_samples.py": {
@@ -261,6 +261,24 @@
     "mtime": 1797774213.7733905,
     "seen": 1797774303.1510005,
     "ast_hash": "5bec778839f95c83dcafc1dff2854e5e",
+    "semantic_hash": ""
+  },
+  ".agents/skills/library-skills/.library-skills.json": {
+    "mtime": 1797870215.5987089,
+    "seen": 1797879923.2056978,
+    "ast_hash": "91db05ddfa9d4104653970c2f25deb91",
+    "semantic_hash": ""
+  },
+  "app/workspaces.py": {
+    "mtime": 1797880071.8152514,
+    "seen": 1797880265.021889,
+    "ast_hash": "65fe179c08196a4890275e155be1c718",
+    "semantic_hash": ""
+  },
+  ".agents/skills/library-skills/SKILL.md": {
+    "mtime": 1797870215.5987089,
+    "seen": 1797879923.2056978,
+    "ast_hash": "c02bbcd529a5867fa2a474b9de5c16fe",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {

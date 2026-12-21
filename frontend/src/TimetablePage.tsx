@@ -421,9 +421,7 @@ export function TimetablePage() {
   const metaQ = useQuery({ queryKey: ["meta"], queryFn: api.meta });
   const { data: schedule } = useQuery<Schedule | null>({
     queryKey: ["schedule"],
-    queryFn: () => null,
-    enabled: false,
-    initialData: null,
+    queryFn: api.schedule,
     staleTime: Infinity,
   });
   const navigate = useNavigate();

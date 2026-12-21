@@ -18,6 +18,7 @@ from threading import Thread
 import socket
 import uvicorn
 from app import main
+main.workspaces.URL = None
 
 with TemporaryDirectory() as directory:
     main.DATASET_PATH = Path(directory) / "dataset.json"

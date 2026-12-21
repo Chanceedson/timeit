@@ -9,6 +9,12 @@ sys.path.insert(0, str(ROOT))
 SAMPLE = ROOT / "sample"
 
 
+@pytest.fixture(autouse=True)
+def local_storage(monkeypatch):
+    from app import workspaces
+    monkeypatch.setattr(workspaces, 'URL', None)
+
+
 @pytest.fixture()
 def empty_client(tmp_path, monkeypatch):
     """A client whose saved rules/data live in a temp folder, so tests never touch real data."""
